@@ -390,6 +390,23 @@ aside{
 .save-box input:focus{border-color:var(--accent);}
 .save-box .btns{display:flex;gap:8px;}
 .import-input{display:none;}
+/* Change password overlay */
+.pw-overlay{
+  position:fixed;inset:0;z-index:3500;background:rgba(8,12,18,0.96);
+  backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;
+}
+.pw-overlay.hidden{display:none;}
+.pw-box{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:28px 32px;max-width:400px;width:90%;}
+.pw-box input{
+  width:100%;padding:10px 12px;border-radius:3px;border:1px solid var(--border);
+  background:rgba(0,229,255,0.04);color:var(--text);font-family:'Share Tech Mono',monospace;
+  font-size:13px;margin-bottom:12px;outline:none;
+}
+.pw-box input:focus{border-color:var(--accent);}
+.pw-box .pw-label{font-family:'Rajdhani',sans-serif;font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:4px;display:block;}
+.pw-box .pw-error{color:#ff3c3c;font-size:11px;margin-bottom:8px;text-align:center;display:none;}
+.pw-box .pw-title{font-family:'Rajdhani',sans-serif;font-size:16px;font-weight:700;color:var(--accent5);letter-spacing:2px;margin-bottom:4px;}
+.pw-box .pw-desc{font-size:12px;color:var(--muted);margin-bottom:16px;line-height:1.6;}
 /* Geofence toggle */
 .geo-toggle{
   display:flex;align-items:center;gap:6px;padding:6px 10px;
@@ -465,6 +482,26 @@ aside{
     <div class="btns">
       <button class="btn-primary" id="btnSaveConfirm" style="flex:1">SAVE</button>
       <button class="btn-secondary" id="btnSaveCancel" style="flex:1">CANCEL</button>
+    </div>
+  </div>
+</div>
+
+<!-- CHANGE PASSWORD OVERLAY -->
+<div class="pw-overlay hidden" id="pwOverlay">
+  <div class="pw-box">
+    <div style="text-align:center;margin-bottom:16px;font-size:32px;">🔐</div>
+    <div class="pw-title">CHANGE PASSWORD</div>
+    <div class="pw-desc">This is your first login. Please change your default password for security.</div>
+    <div class="pw-error" id="pwError"></div>
+    <label class="pw-label">Current Password</label>
+    <input type="password" id="pwCurrent" placeholder="Enter current password" autocomplete="current-password">
+    <label class="pw-label">New Password</label>
+    <input type="password" id="pwNew" placeholder="Min 6 characters" autocomplete="new-password">
+    <label class="pw-label">Confirm New Password</label>
+    <input type="password" id="pwConfirm" placeholder="Re-enter new password" autocomplete="new-password">
+    <div style="display:flex;gap:8px;margin-top:8px;">
+      <button class="btn-primary" id="btnPwChange" style="flex:1">CHANGE PASSWORD</button>
+      <button class="btn-secondary" id="btnPwSkip" style="flex:0.6;">LATER</button>
     </div>
   </div>
 </div>
@@ -730,6 +767,9 @@ var deviceColors = ['#00e5ff','#ff6b35','#39ff14','#a855f7','#facc15','#ff3c3c',
 
 var me = { lat:-1.0789, lng:104.0169, speed:0, heading:0, alt:0, accuracy:999 };
 
+// Flag to handle cookie timing race condition after login
+var justLoggedIn = false;
+
 // ── AUTHENTICATION ───────────────────────────────────────────
 function checkAuth() {
   fetch('/api/auth/me', { credentials: 'include' })
@@ -784,8 +824,13 @@ function doLogin() {
     btn.textContent = 'SIGN IN';
     if (data.success && data.data && data.data.user) {
       currentUser = data.data.user;
+      justLoggedIn = true;
       hideAuthOverlay();
       onAuthenticated();
+      // C-2: Show password change prompt for first-time login
+      if (data.data.must_change_password) {
+        document.getElementById('pwOverlay').classList.remove('hidden');
+      }
     } else {
       errEl.textContent = data.error || 'Invalid username or password.';
       errEl.style.display = 'block';
@@ -849,6 +894,59 @@ function stopAllPolling() {
   if (fmbPollInterval) { clearInterval(fmbPollInterval); fmbPollInterval = null; }
   if (geofencePollInterval) { clearInterval(geofencePollInterval); geofencePollInterval = null; }
   if (alertsPollInterval) { clearInterval(alertsPollInterval); alertsPollInterval = null; }
+  if (replayInterval) { clearInterval(replayInterval); replayInterval = null; }
+  if (simInterval) { clearInterval(simInterval); simInterval = null; }
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  if (isReplaying) { stopReplay(); }
+}
+
+// C-2: Change password handler
+function doChangePassword() {
+  var current = document.getElementById('pwCurrent').value;
+  var newPass = document.getElementById('pwNew').value;
+  var confirm = document.getElementById('pwConfirm').value;
+  var errEl = document.getElementById('pwError');
+
+  if (!current || !newPass || !confirm) {
+    errEl.textContent = 'All fields are required.';
+    errEl.style.display = 'block';
+    return;
+  }
+  if (newPass.length < 6) {
+    errEl.textContent = 'New password must be at least 6 characters.';
+    errEl.style.display = 'block';
+    return;
+  }
+  if (newPass !== confirm) {
+    errEl.textContent = 'New passwords do not match.';
+    errEl.style.display = 'block';
+    return;
+  }
+  errEl.style.display = 'none';
+
+  fetch('/api/auth/change-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ currentPassword: current, newPassword: newPass })
+  })
+  .then(function(r) { return r.json(); })
+  .then(function(data) {
+    if (data.success) {
+      document.getElementById('pwOverlay').classList.add('hidden');
+      addLog('<span class="ok">✓ Password changed successfully</span>');
+      document.getElementById('pwCurrent').value = '';
+      document.getElementById('pwNew').value = '';
+      document.getElementById('pwConfirm').value = '';
+    } else {
+      errEl.textContent = data.error || 'Failed to change password.';
+      errEl.style.display = 'block';
+    }
+  })
+  .catch(function() {
+    errEl.textContent = 'Connection error. Please try again.';
+    errEl.style.display = 'block';
+  });
 }
 
 // ── INIT MAP ─────────────────────────────────────────────────
@@ -948,7 +1046,11 @@ function haversine(lat1, lng1, lat2, lng2) {
 function loadAllDevices() {
   fetch('/api/devices', { credentials: 'include' })
     .then(function(r) {
-      if (r.status === 401) { showAuthOverlay(); return null; }
+      if (r.status === 401) {
+        if (justLoggedIn) { justLoggedIn = false; setTimeout(function() { loadAllDevices(); }, 500); return null; }
+        showAuthOverlay(); return null;
+      }
+      justLoggedIn = false;
       return r.json();
     })
     .then(function(data) {
@@ -1102,7 +1204,11 @@ function loadHistoryRoute() {
 
   fetch('/api/positions/' + selectedDeviceId + '?from=' + from + '&to=' + to, { credentials: 'include' })
     .then(function(r) {
-      if (r.status === 401) { showAuthOverlay(); return null; }
+      if (r.status === 401) {
+        if (justLoggedIn) { justLoggedIn = false; setTimeout(function() { loadHistoryRoute(); }, 500); return null; }
+        showAuthOverlay(); return null;
+      }
+      justLoggedIn = false;
       return r.json();
     })
     .then(function(data) {
@@ -1174,7 +1280,11 @@ function clearHistoryView() {
 function loadGeofences() {
   fetch('/api/geofences', { credentials: 'include' })
     .then(function(r) {
-      if (r.status === 401) { showAuthOverlay(); return null; }
+      if (r.status === 401) {
+        if (justLoggedIn) { justLoggedIn = false; setTimeout(function() { loadGeofences(); }, 500); return null; }
+        showAuthOverlay(); return null;
+      }
+      justLoggedIn = false;
       return r.json();
     })
     .then(function(data) {
@@ -1205,29 +1315,42 @@ function drawGeofences(fences) {
 
     var layer;
     // C1 FIX: Use server fields: type, coords, radius_m
-    if (f.type === 'circle' && f.coords && f.coords.length > 0) {
+    if (f.type === 'circle' && f.coords && f.coords.length > 0 && f.coords[0]) {
       // Circle geofence: coords[0] is [lat,lng] center, radius_m is radius
       var center = f.coords[0];
-      layer = L.circle([center[0], center[1]], {
-        radius: f.radius_m || f.radius || 100,
-        color: color,
-        fillColor: color,
-        fillOpacity: fillOpacity,
-        weight: weight,
-        dashArray: '6 4'
+      var cLat = (typeof center[0] === 'number') ? center[0] : (typeof center.lat === 'number' ? center.lat : 0);
+      var cLng = (typeof center[1] === 'number') ? center[1] : (typeof center.lng === 'number' ? center.lng : 0);
+      if (cLat || cLng) {
+        layer = L.circle([cLat, cLng], {
+          radius: f.radius_m || f.radius || 100,
+          color: color,
+          fillColor: color,
+          fillOpacity: fillOpacity,
+          weight: weight,
+          dashArray: '6 4'
+        });
+      }
+    } else if (f.type === 'polygon' && f.coords && f.coords.length >= 3) {
+      // Polygon geofence: coords is array of [lat,lng] pairs — filter out null/undefined entries
+      var polyCoords = f.coords.filter(function(p) {
+        if (!p) return false;
+        if (Array.isArray(p)) return (typeof p[0] === 'number' && typeof p[1] === 'number');
+        return (typeof p.lat === 'number' && typeof p.lng === 'number');
       });
-    } else if (f.type === 'polygon' && f.coords) {
-      // Polygon geofence: coords is array of [lat,lng] pairs
-      var polyCoords = f.coords;
-      if (polyCoords.length < 3) return;
-      var latlngs = polyCoords.map(function(p) { return [p.lat || p[0], p.lng || p[1]]; });
-      layer = L.polygon(latlngs, {
-        color: color,
-        fillColor: color,
-        fillOpacity: fillOpacity,
-        weight: weight,
-        dashArray: '6 4'
-      });
+      if (polyCoords.length >= 3) {
+        var latlngs = polyCoords.map(function(p) {
+          var lat = Array.isArray(p) ? p[0] : (typeof p.lat === 'number' ? p.lat : 0);
+          var lng = Array.isArray(p) ? p[1] : (typeof p.lng === 'number' ? p.lng : 0);
+          return [lat, lng];
+        });
+        layer = L.polygon(latlngs, {
+          color: color,
+          fillColor: color,
+          fillOpacity: fillOpacity,
+          weight: weight,
+          dashArray: '6 4'
+        });
+      }
     }
 
     if (layer) {
@@ -1259,7 +1382,11 @@ function toggleGeofences() {
 function loadAlerts() {
   fetch('/api/alerts?unacknowledged=true', { credentials: 'include' })
     .then(function(r) {
-      if (r.status === 401) { showAuthOverlay(); return null; }
+      if (r.status === 401) {
+        if (justLoggedIn) { justLoggedIn = false; setTimeout(function() { loadAlerts(); }, 500); return null; }
+        showAuthOverlay(); return null;
+      }
+      justLoggedIn = false;
       return r.json();
     })
     .then(function(data) {
@@ -1377,7 +1504,11 @@ function loadServerTracks(deviceId) {
 
   fetch(url, { credentials: 'include' })
     .then(function(r) {
-      if (r.status === 401) { showAuthOverlay(); return null; }
+      if (r.status === 401) {
+        if (justLoggedIn) { justLoggedIn = false; setTimeout(function() { loadServerTracks(deviceId); }, 500); return null; }
+        showAuthOverlay(); return null;
+      }
+      justLoggedIn = false;
       return r.json();
     })
     .then(function(data) {
@@ -1595,7 +1726,11 @@ function getDailyReport() {
 
   fetch('/api/report/daily?deviceId=' + deviceId + '&date=' + date, { credentials: 'include' })
     .then(function(r) {
-      if (r.status === 401) { showAuthOverlay(); return null; }
+      if (r.status === 401) {
+        if (justLoggedIn) { justLoggedIn = false; setTimeout(function() { getDailyReport(); }, 500); return null; }
+        showAuthOverlay(); return null;
+      }
+      justLoggedIn = false;
       return r.json();
     })
     .then(function(data) {
@@ -1647,7 +1782,11 @@ function getRangeReport() {
 
   fetch('/api/report/range?deviceId=' + deviceId + '&from=' + from + '&to=' + to, { credentials: 'include' })
     .then(function(r) {
-      if (r.status === 401) { showAuthOverlay(); return null; }
+      if (r.status === 401) {
+        if (justLoggedIn) { justLoggedIn = false; setTimeout(function() { getRangeReport(); }, 500); return null; }
+        showAuthOverlay(); return null;
+      }
+      justLoggedIn = false;
       return r.json();
     })
     .then(function(data) {
@@ -1683,7 +1822,7 @@ function renderRangeReport(reports, from, to) {
     var dist = r.totalDistance || r.total_distance || r.distance || 0;
     totalDist += dist;
     html += '<tr>'
-      + '<td>' + (r.date || r.reportDate || r.report_date || '--') + '</td>'
+      + '<td>' + escHtml(String(r.date || r.reportDate || r.report_date || '--')) + '</td>'
       + '<td>' + fmtDist(dist) + '</td>'
       + '<td>' + (r.maxSpeed || r.max_speed || 0).toFixed(1) + '</td>'
       + '<td>' + (r.avgSpeed || r.avg_speed || 0).toFixed(1) + '</td>'
@@ -1717,7 +1856,11 @@ function exportCSV() {
 
   fetch(url, { credentials: 'include' })
     .then(function(r) {
-      if (r.status === 401) { showAuthOverlay(); return null; }
+      if (r.status === 401) {
+        if (justLoggedIn) { justLoggedIn = false; setTimeout(function() { exportCSV(); }, 500); return null; }
+        showAuthOverlay(); return null;
+      }
+      justLoggedIn = false;
       if (!r.ok) throw new Error('Export failed');
       return r.blob();
     })
@@ -1788,6 +1931,13 @@ function saveTrackToServer() {
   var name = document.getElementById('saveTrackName').value.trim();
   if (!name) name = 'Unnamed Track';
 
+  // Require device selection
+  if (!selectedDeviceId) {
+    addLog('<span class="warn">⚠ Please select a device first before saving the track</span>');
+    document.getElementById('saveOverlay').classList.add('hidden');
+    return;
+  }
+
   var dist = calcTrackDist(recordedPoints);
   var duration = (recordedPoints[recordedPoints.length - 1].ts - recordedPoints[0].ts) / 1000;
   var speeds = recordedPoints.map(function(p) { return p.speed || 0; }).filter(function(s) { return s > 0; });
@@ -1814,7 +1964,11 @@ function saveTrackToServer() {
     body: JSON.stringify(payload)
   })
   .then(function(r) {
-    if (r.status === 401) { showAuthOverlay(); return null; }
+    if (r.status === 401) {
+      if (justLoggedIn) { justLoggedIn = false; setTimeout(function() { saveTrackToServer(); }, 500); return null; }
+      showAuthOverlay(); return null;
+    }
+    justLoggedIn = false;
     return r.json();
   })
   .then(function(data) {
@@ -2520,6 +2674,16 @@ window.addEventListener('load', function() {
   document.getElementById('btnGetReport').addEventListener('click', getDailyReport);
   document.getElementById('btnGetRange').addEventListener('click', getRangeReport);
   document.getElementById('btnExportCSV').addEventListener('click', exportCSV);
+
+  // Change password overlay
+  document.getElementById('btnPwChange').addEventListener('click', doChangePassword);
+  document.getElementById('btnPwSkip').addEventListener('click', function() {
+    document.getElementById('pwOverlay').classList.add('hidden');
+    addLog('<span class="warn">⚠ Password not changed — please change it later for security</span>');
+  });
+  document.getElementById('pwConfirm').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') doChangePassword();
+  });
 
   // Mobile toggle
   document.getElementById('mobileToggle').addEventListener('click', function() {

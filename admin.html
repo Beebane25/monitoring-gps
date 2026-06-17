@@ -342,7 +342,7 @@ tr:hover td{background:rgba(0,229,255,0.02);}
               </div>
               <div class="form-group">
                 <div class="form-label">Password</div>
-                <input type="password" class="form-input" id="newPassword" placeholder="Min 4 characters" required minlength="4">
+                <input type="password" class="form-input" id="newPassword" placeholder="Min 6 characters" required minlength="6">
               </div>
               <div class="form-group" style="flex:0.6;min-width:120px;">
                 <div class="form-label">Role</div>
@@ -705,6 +705,7 @@ tr:hover td{background:rgba(0,229,255,0.02);}
 let currentUser = null;
 let allDevices = [];
 let allUsers = [];
+let allGeofences = [];
 
 // ═══════════════════════════════════════════════════════════════
 // UTILITIES
@@ -716,7 +717,8 @@ async function api(method, url, body) {
   const res = await fetch(url, opts);
   if (res.status === 401) { window.location.reload(); throw new Error('Unauthorized'); }
   if (res.status === 403) { showToast('Admin access required', 'error'); throw new Error('Forbidden'); }
-  const data = await res.json();
+  let data;
+  try { data = await res.json(); } catch { throw new Error('Invalid server response'); }
   if (!data.success) throw new Error(data.error || 'Request failed');
   return data.data || data;
 }
@@ -761,9 +763,9 @@ async function checkAuth() {
     const me = await api('GET', '/api/auth/me');
     currentUser = me;
     if (me.role !== 'admin') {
-      document.getElementById('loginWrap').style.display = 'none';
+      document.getElementById('loginWrap').style.display = '';
       document.getElementById('appWrap').classList.add('hidden');
-      showToast('Admin access required', 'error');
+      document.getElementById('loginError').textContent = 'Admin access required. Please login with an admin account.';
       return;
     }
     showApp();
@@ -915,12 +917,12 @@ function renderUsers() {
     <tr>
       <td>${u.id}</td>
       <td style="color:var(--text);font-weight:600;">${escapeHtml(u.username)}</td>
-      <td><span class="badge badge-${u.role}">${u.role}</span></td>
+      <td><span class="badge badge-${escapeHtml(u.role)}">${escapeHtml(u.role)}</span></td>
       <td style="color:var(--muted);font-size:11px;">${formatTime(u.created_at)}</td>
       <td style="color:var(--muted);font-size:11px;">${formatTime(u.last_login)}</td>
       <td>
         <div class="actions-cell">
-          ${currentUser && u.id !== currentUser.id ? `<button class="btn btn-sm btn-danger" onclick="handleDeleteUser(${u.id},'${escapeHtml(u.username)}')">✕ DELETE</button>` : '<span style="color:var(--muted);font-size:10px;letter-spacing:1px;">YOU</span>'}
+          ${currentUser && u.id !== currentUser.id ? `<button class="btn btn-sm btn-danger" onclick="handleDeleteUser(${u.id},'${escapeJs(u.username)}')">✕ DELETE</button>` : '<span style="color:var(--muted);font-size:10px;letter-spacing:1px;">YOU</span>'}
         </div>
       </td>
     </tr>
@@ -934,7 +936,8 @@ async function handleCreateUser(e) {
   const role = document.getElementById('newRole').value;
 
   if (!username || !password) { showToast('Fill in all fields', 'error'); return false; }
-  if (password.length < 4) { showToast('Password must be at least 4 characters', 'error'); return false; }
+  if (username.length < 3) { showToast('Username must be at least 3 characters', 'error'); return false; }
+  if (password.length < 6) { showToast('Password must be at least 6 characters', 'error'); return false; }
 
   try {
     await api('POST', '/api/admin/user', { username, password, role });
@@ -948,6 +951,12 @@ async function handleCreateUser(e) {
 }
 
 async function handleDeleteUser(id, name) {
+  const targetUser = allUsers.find(u => u.id === id);
+  const adminCount = allUsers.filter(u => u.role === 'admin').length;
+  if (targetUser && targetUser.role === 'admin' && adminCount <= 1) {
+    showToast('Cannot delete the last admin user', 'error');
+    return;
+  }
   if (!confirm2('Delete user "' + name + '"? This cannot be undone.')) return;
   try {
     await api('DELETE', '/api/admin/user/' + id);
@@ -993,7 +1002,7 @@ function renderDevices() {
       <td><span class="badge badge-${isOnline ? 'online' : 'offline'}">${isOnline ? 'ONLINE' : 'OFFLINE'}</span></td>
       <td>
         <div class="actions-cell">
-          <button class="btn btn-sm btn-edit" onclick="openEditDevice(${d.id},'${escapeHtml(d.name || '')}','${escapeHtml(d.plate_number || '')}')">✎ EDIT</button>
+          <button class="btn btn-sm btn-edit" onclick="openEditDevice(${d.id},'${escapeJs(d.name || '')}','${escapeJs(d.plate_number || '')}')">✎ EDIT</button>
         </div>
       </td>
     </tr>`;
@@ -1041,7 +1050,7 @@ async function loadGeofenceDevices() {
     const sel = document.getElementById('gfDevice');
     sel.innerHTML = '<option value="">Global (all devices)</option>';
     devs.forEach(d => {
-      sel.innerHTML += `<option value="${d.id}">${escapeHtml(d.name || 'Device ' + d.id)} (${d.imei || '?'})</option>`;
+      sel.innerHTML += `<option value="${d.id}">${escapeHtml(d.name || 'Device ' + d.id)} (${escapeHtml(d.imei || '?')})</option>`;
     });
   } catch {}
 }
@@ -1057,6 +1066,7 @@ async function loadGeofences() {
 }
 
 function renderGeofences(gfs) {
+  allGeofences = gfs;
   const tbody = document.getElementById('geofencesTableBody');
   if (!gfs.length) {
     tbody.innerHTML = '<tr class="empty-row"><td colspan="8">No geofences configured</td></tr>';
@@ -1069,19 +1079,24 @@ function renderGeofences(gfs) {
     <tr>
       <td>${g.id}</td>
       <td style="color:var(--text);font-weight:600;">${escapeHtml(g.name)}</td>
-      <td><span class="badge badge-${g.type || 'circle'}">${g.type || 'circle'}</span></td>
+      <td><span class="badge badge-${escapeHtml(g.type || 'circle')}">${escapeHtml(g.type || 'circle')}</span></td>
       <td style="color:var(--muted);">${escapeHtml(deviceName)}</td>
       <td>${radius}</td>
       <td>${g.alert_on_enter ? '✅' : '❌'}</td>
       <td>${g.alert_on_exit ? '✅' : '❌'}</td>
       <td>
         <div class="actions-cell">
-          <button class="btn btn-sm btn-edit" onclick='openEditGeofence(${JSON.stringify(g).replace(/'/g, "&#39;")})'>✎ EDIT</button>
-          <button class="btn btn-sm btn-danger" onclick="handleDeleteGeofence(${g.id},'${escapeHtml(g.name)}')">✕</button>
+          <button class="btn btn-sm btn-edit" onclick="openEditGeofenceById(${g.id})">✎ EDIT</button>
+          <button class="btn btn-sm btn-danger" onclick="handleDeleteGeofence(${g.id},'${escapeJs(g.name)}')">✕</button>
         </div>
       </td>
     </tr>`;
   }).join('');
+}
+
+function openEditGeofenceById(id) {
+  const g = allGeofences.find(x => x.id === id);
+  if (g) openEditGeofence(g);
 }
 
 async function handleCreateGeofence(e) {
@@ -1152,6 +1167,7 @@ async function handleSaveGeofence() {
   const alertOnExit = document.getElementById('editGfAlertExit').checked;
 
   if (!name) { showToast('Name is required', 'error'); return; }
+  if (name.length < 2) { showToast('Geofence name must be at least 2 characters', 'error'); return; }
 
   const payload = { name, alert_on_enter: alertOnEnter, alert_on_exit: alertOnExit };
   if (radius) payload.radius_m = radius;
@@ -1325,6 +1341,12 @@ function escapeHtml(str) {
   const d = document.createElement('div');
   d.textContent = str;
   return d.innerHTML;
+}
+
+// Escape string for safe use inside JS single-quoted string literals in onclick handlers
+function escapeJs(str) {
+  if (!str) return '';
+  return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r');
 }
 
 // ═══════════════════════════════════════════════════════════════

@@ -652,7 +652,7 @@ function addSecurityHeaders(res) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https:; connect-src 'self'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'");
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -917,7 +917,15 @@ const httpServer = http.createServer((req, res) => {
       // GET /api/server-tracks — list all server tracks (no device filter)
       if (pathname === '/api/server-tracks' && method === 'GET') {
         const allTracks = db.db.prepare('SELECT * FROM server_tracks ORDER BY created_at DESC').all();
-        jsonRes(res, 200, { success: true, data: allTracks });
+        const parsed = allTracks.map(t => {
+          const row = { ...t };
+          try { row.stats = JSON.parse(row.stats_json || '{}'); } catch (e) { row.stats = {}; }
+          try { row.points = JSON.parse(row.points_json || '[]'); } catch (e) { row.points = []; }
+          delete row.stats_json;
+          delete row.points_json;
+          return row;
+        });
+        jsonRes(res, 200, { success: true, data: parsed });
         return;
       }
 
@@ -930,7 +938,15 @@ const httpServer = http.createServer((req, res) => {
           return;
         }
         const tracks = db.getServerTracks(deviceId);
-        jsonRes(res, 200, { success: true, data: tracks });
+        const parsed = tracks.map(t => {
+          const row = { ...t };
+          try { row.stats = JSON.parse(row.stats_json || '{}'); } catch (e) { row.stats = {}; }
+          try { row.points = JSON.parse(row.points_json || '[]'); } catch (e) { row.points = []; }
+          delete row.stats_json;
+          delete row.points_json;
+          return row;
+        });
+        jsonRes(res, 200, { success: true, data: parsed });
         return;
       }
 
@@ -1355,8 +1371,8 @@ const httpServer = http.createServer((req, res) => {
         const safePageSize = Number.isNaN(pageSize) || pageSize < 1 ? 1000 : Math.min(pageSize, 10000);
         const offset = (safePage - 1) * safePageSize;
 
-        const positions = db.getPositions(deviceId, from, to, safePageSize);
-        // Note: if from/to are set, getPositions already limits; otherwise apply limit
+        // Fetch enough records for pagination (offset + limit)
+        const positions = db.getPositions(deviceId, from, to, safePageSize + offset);
         const paginated = positions.slice(offset, offset + safePageSize);
         jsonRes(res, 200, {
           success: true,
