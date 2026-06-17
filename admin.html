@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TrackDrive — Admin Panel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#080c12; --panel:#0d1520; --panel2:#111b27; --border:#1a2a3a;
+  --accent:#00e5ff; --accent2:#ff6b35; --accent3:#39ff14; --accent4:#a855f7;
+  --red:#ff3c3c; --yellow:#facc15; --text:#c8dce8; --muted:#4a6070;
+  --glow:0 0 12px rgba(0,229,255,0.4);
+  --glow2:0 0 10px rgba(255,107,53,0.35);
+  --glow3:0 0 10px rgba(57,255,20,0.4);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:'Exo 2',sans-serif;min-height:100vh;overflow-x:hidden;}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:6px;height:6px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
+::-webkit-scrollbar-thumb:hover{background:var(--muted);}
+
+/* ── LOGIN ── */
+.login-wrap{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;}
+.login-box{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:40px 48px;max-width:420px;width:100%;text-align:center;position:relative;overflow:hidden;}
+.login-box::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:scanH 3s linear infinite;}
+@keyframes scanH{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.login-logo{font-family:'Rajdhani',sans-serif;font-size:28px;font-weight:700;letter-spacing:4px;color:var(--accent);text-shadow:var(--glow);margin-bottom:6px;display:flex;align-items:center;justify-content:center;gap:10px;}
+.login-hex{width:32px;height:32px;background:var(--accent);clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);display:flex;align-items:center;justify-content:center;color:var(--bg);font-size:13px;font-weight:700;}
+.login-sub{font-size:12px;color:var(--muted);letter-spacing:3px;margin-bottom:32px;font-family:'Rajdhani',sans-serif;}
+.login-form{display:flex;flex-direction:column;gap:16px;}
+.login-input{background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:4px;padding:12px 16px;color:var(--text);font-family:'Share Tech Mono',monospace;font-size:13px;outline:none;transition:border-color .2s;}
+.login-input:focus{border-color:var(--accent);box-shadow:var(--glow);}
+.login-input::placeholder{color:var(--muted);}
+.login-btn{background:var(--accent);color:var(--bg);border:none;border-radius:4px;padding:13px;font-family:'Rajdhani',sans-serif;font-size:15px;font-weight:700;letter-spacing:3px;cursor:pointer;transition:opacity .2s;text-transform:uppercase;}
+.login-btn:hover{opacity:.85;}
+.login-btn:disabled{opacity:.4;cursor:not-allowed;}
+.login-error{color:var(--red);font-size:12px;min-height:18px;margin-top:4px;font-family:'Share Tech Mono',monospace;}
+
+/* ── MAIN LAYOUT ── */
+.app{display:grid;grid-template-rows:54px 1fr;grid-template-columns:240px 1fr;grid-template-areas:"header header" "sidebar main";min-height:100vh;}
+.app.hidden{display:none;}
+
+/* ── HEADER ── */
+header{grid-area:header;background:var(--panel);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 20px;gap:14px;position:relative;overflow:hidden;}
+header::after{content:'';position:absolute;bottom:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:scanH 4s linear infinite;}
+.hdr-left{display:flex;align-items:center;gap:12px;}
+.hdr-title{font-family:'Rajdhani',sans-serif;font-size:15px;font-weight:700;letter-spacing:3px;color:var(--accent);text-transform:uppercase;}
+.hdr-badge{background:rgba(255,60,60,0.1);border:1px solid rgba(255,60,60,0.3);padding:2px 10px;border-radius:2px;font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--red);letter-spacing:2px;}
+.hdr-right{margin-left:auto;display:flex;align-items:center;gap:14px;}
+.hdr-user{font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;}
+.hdr-user span{color:var(--accent);}
+.hdr-logout{background:transparent;border:1px solid var(--border);color:var(--muted);padding:5px 14px;border-radius:3px;font-family:'Rajdhani',sans-serif;font-size:11px;letter-spacing:2px;cursor:pointer;transition:all .2s;}
+.hdr-logout:hover{border-color:var(--red);color:var(--red);}
+
+/* ── SIDEBAR ── */
+aside{grid-area:sidebar;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;padding:16px 0;}
+.sb-logo{display:flex;align-items:center;gap:8px;padding:0 18px 18px;border-bottom:1px solid var(--border);margin-bottom:8px;}
+.sb-hex{width:26px;height:26px;background:var(--accent);clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);display:flex;align-items:center;justify-content:center;color:var(--bg);font-size:11px;font-weight:700;}
+.sb-brand{font-family:'Rajdhani',sans-serif;font-size:16px;font-weight:700;letter-spacing:3px;color:var(--accent);text-shadow:var(--glow);}
+.sb-nav{flex:1;}
+.sb-section{padding:10px 18px 4px;font-family:'Rajdhani',sans-serif;font-size:9px;letter-spacing:3px;color:var(--muted);text-transform:uppercase;}
+.sb-link{display:flex;align-items:center;gap:10px;padding:10px 18px;color:var(--muted);font-family:'Rajdhani',sans-serif;font-size:13px;letter-spacing:1px;cursor:pointer;transition:all .2s;border-left:2px solid transparent;text-decoration:none;}
+.sb-link:hover{color:var(--text);background:rgba(255,255,255,0.02);}
+.sb-link.active{color:var(--accent);border-left-color:var(--accent);background:rgba(0,229,255,0.05);}
+.sb-link .icon{width:18px;text-align:center;font-size:14px;}
+.sb-bottom{border-top:1px solid var(--border);padding-top:8px;margin-top:8px;}
+.sb-back{display:flex;align-items:center;gap:10px;padding:10px 18px;color:var(--accent2);font-family:'Rajdhani',sans-serif;font-size:12px;letter-spacing:1px;cursor:pointer;transition:all .2s;text-decoration:none;}
+.sb-back:hover{color:var(--accent);background:rgba(255,107,53,0.05);}
+
+/* ── MAIN CONTENT ── */
+main{grid-area:main;overflow-y:auto;padding:24px;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.section{display:none;}
+.section.active{display:block;}
+
+/* ── SECTION HEADERS ── */
+.sec-title{font-family:'Rajdhani',sans-serif;font-size:22px;font-weight:700;letter-spacing:3px;color:var(--text);margin-bottom:20px;display:flex;align-items:center;gap:10px;}
+.sec-title .accent{color:var(--accent);}
+.sec-title .line{flex:1;height:1px;background:linear-gradient(90deg,var(--border),transparent);}
+
+/* ── STAT CARDS ── */
+.stats-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:24px;}
+.stat-card{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:18px;position:relative;overflow:hidden;}
+.stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
+.stat-card.cyan::before{background:var(--accent);}
+.stat-card.orange::before{background:var(--accent2);}
+.stat-card.green::before{background:var(--accent3);}
+.stat-card.purple::before{background:var(--accent4);}
+.stat-card.red::before{background:var(--red);}
+.stat-icon{font-size:20px;margin-bottom:8px;}
+.stat-val{font-family:'Rajdhani',sans-serif;font-size:32px;font-weight:700;line-height:1;}
+.stat-card.cyan .stat-val{color:var(--accent);text-shadow:var(--glow);}
+.stat-card.orange .stat-val{color:var(--accent2);text-shadow:var(--glow2);}
+.stat-card.green .stat-val{color:var(--accent3);text-shadow:var(--glow3);}
+.stat-card.purple .stat-val{color:var(--accent4);}
+.stat-card.red .stat-val{color:var(--red);}
+.stat-label{font-size:10px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-top:4px;font-family:'Rajdhani',sans-serif;}
+.stat-sub{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--muted);margin-top:6px;}
+
+/* ── PANELS & TABLES ── */
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:6px;margin-bottom:20px;overflow:hidden;}
+.panel-header{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.panel-title{font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:600;letter-spacing:2px;color:var(--text);}
+.panel-body{padding:18px;}
+table{width:100%;border-collapse:collapse;}
+th{font-family:'Rajdhani',sans-serif;font-size:10px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:var(--muted);text-align:left;padding:10px 14px;border-bottom:1px solid var(--border);white-space:nowrap;}
+td{font-family:'Share Tech Mono',monospace;font-size:12px;padding:10px 14px;border-bottom:1px solid rgba(26,42,58,0.5);vertical-align:middle;}
+tr:hover td{background:rgba(0,229,255,0.02);}
+.empty-row td{text-align:center;color:var(--muted);padding:24px;font-family:'Exo 2',sans-serif;font-size:13px;}
+
+/* ── BADGES ── */
+.badge{display:inline-block;padding:2px 8px;border-radius:2px;font-size:10px;letter-spacing:1px;font-family:'Rajdhani',sans-serif;font-weight:600;}
+.badge-admin{background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.3);color:var(--accent4);}
+.badge-viewer{background:rgba(0,229,255,0.08);border:1px solid rgba(0,229,255,0.2);color:var(--accent);}
+.badge-ack{background:rgba(57,255,20,0.1);border:1px solid rgba(57,255,20,0.25);color:var(--accent3);}
+.badge-unack{background:rgba(255,60,60,0.1);border:1px solid rgba(255,60,60,0.25);color:var(--red);}
+.badge-circle{background:rgba(0,229,255,0.08);border:1px solid rgba(0,229,255,0.2);color:var(--accent);}
+.badge-polygon{background:rgba(168,85,247,0.1);border:1px solid rgba(168,85,247,0.2);color:var(--accent4);}
+.badge-online{background:rgba(57,255,20,0.1);border:1px solid rgba(57,255,20,0.25);color:var(--accent3);}
+.badge-offline{background:rgba(255,60,60,0.1);border:1px solid rgba(255,60,60,0.25);color:var(--red);}
+
+/* ── BUTTONS ── */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:3px;font-family:'Rajdhani',sans-serif;font-size:11px;font-weight:600;letter-spacing:1px;cursor:pointer;transition:all .2s;border:1px solid var(--border);background:transparent;color:var(--muted);text-transform:uppercase;}
+.btn:hover{color:var(--text);}
+.btn-edit:hover{border-color:var(--accent);color:var(--accent);}
+.btn-danger:hover{border-color:var(--red);color:var(--red);}
+.btn-ack:hover{border-color:var(--accent3);color:var(--accent3);}
+.btn-primary{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:700;}
+.btn-primary:hover{opacity:.85;color:var(--bg);}
+.btn-orange:hover{border-color:var(--accent2);color:var(--accent2);}
+.btn-sm{padding:4px 10px;font-size:10px;}
+.actions-cell{display:flex;gap:6px;}
+
+/* ── FORMS ── */
+.form-row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;}
+.form-group{display:flex;flex-direction:column;gap:4px;flex:1;min-width:140px;}
+.form-label{font-family:'Rajdhani',sans-serif;font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;}
+.form-input,.form-select{background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:3px;padding:9px 12px;color:var(--text);font-family:'Share Tech Mono',monospace;font-size:12px;outline:none;transition:border-color .2s;}
+.form-input:focus,.form-select:focus{border-color:var(--accent);box-shadow:0 0 8px rgba(0,229,255,0.2);}
+.form-input::placeholder{color:var(--muted);}
+.form-select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M6 8L1 3h10z' fill='%234a6070'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;}
+.form-select option{background:var(--panel);color:var(--text);}
+.form-check{display:flex;align-items:center;gap:8px;cursor:pointer;}
+.form-check input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;}
+.form-check label{font-size:12px;color:var(--text);cursor:pointer;}
+.form-divider{height:1px;background:var(--border);margin:16px 0;}
+
+/* ── FILTERS ── */
+.filters-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;}
+.filter-group{display:flex;align-items:center;gap:6px;}
+.filter-label{font-family:'Rajdhani',sans-serif;font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;}
+
+/* ── MODAL ── */
+.modal-overlay{position:fixed;inset:0;z-index:3000;background:rgba(8,12,18,0.92);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;}
+.modal-overlay.hidden{display:none;}
+.modal{background:var(--panel);border:1px solid var(--border);border-radius:8px;width:90%;max-width:500px;position:relative;overflow:hidden;}
+.modal::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);}
+.modal-head{padding:18px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.modal-title{font-family:'Rajdhani',sans-serif;font-size:16px;font-weight:700;letter-spacing:2px;color:var(--accent);}
+.modal-close{background:transparent;border:none;color:var(--muted);font-size:20px;cursor:pointer;padding:4px 8px;transition:color .2s;}
+.modal-close:hover{color:var(--red);}
+.modal-body{padding:22px;}
+.modal-foot{padding:14px 22px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px;}
+
+/* ── TOAST ── */
+.toast-container{position:fixed;top:20px;right:20px;z-index:5000;display:flex;flex-direction:column;gap:8px;}
+.toast{background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:12px 18px;display:flex;align-items:center;gap:10px;font-size:12px;font-family:'Share Tech Mono',monospace;animation:toastIn .3s ease;min-width:260px;box-shadow:0 4px 24px rgba(0,0,0,.5);}
+.toast.success{border-left:3px solid var(--accent3);color:var(--accent3);}
+.toast.error{border-left:3px solid var(--red);color:var(--red);}
+.toast.info{border-left:3px solid var(--accent);color:var(--accent);}
+@keyframes toastIn{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:translateX(0)}}
+@keyframes toastOut{from{opacity:1;transform:translateX(0)}to{opacity:0;transform:translateX(30px)}}
+
+/* ── SERVER STATUS ── */
+.server-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;}
+.srv-item{display:flex;flex-direction:column;gap:2px;padding:10px;background:rgba(255,255,255,0.015);border:1px solid var(--border);border-radius:4px;}
+.srv-key{font-family:'Rajdhani',sans-serif;font-size:9px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;}
+.srv-val{font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--accent);}
+
+/* ── DATA MGMT ── */
+.data-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;}
+.data-card{background:rgba(255,255,255,0.015);border:1px solid var(--border);border-radius:6px;padding:20px;text-align:center;}
+.data-card h4{font-family:'Rajdhani',sans-serif;font-size:13px;letter-spacing:2px;color:var(--text);margin-bottom:12px;}
+.data-card .big{font-family:'Rajdhani',sans-serif;font-size:28px;font-weight:700;color:var(--accent);text-shadow:var(--glow);}
+
+/* ── RESPONSIVE ── */
+@media(max-width:768px){
+  .app{grid-template-columns:1fr;grid-template-areas:"header" "main";}
+  aside{display:none;}
+  aside.mobile-open{display:flex;position:fixed;top:54px;left:0;bottom:0;width:240px;z-index:2000;}
+  .mob-toggle{display:flex!important;}
+  .stats-row{grid-template-columns:1fr 1fr;}
+  .form-row{flex-direction:column;}
+}
+.mob-toggle{display:none;width:36px;height:36px;background:transparent;border:1px solid var(--border);border-radius:3px;color:var(--text);font-size:16px;cursor:pointer;align-items:center;justify-content:center;}
+</style>
+</head>
+<body>
+
+<!-- Toast Container -->
+<div class="toast-container" id="toasts"></div>
+
+<!-- ═══════ LOGIN ═══════ -->
+<div class="login-wrap" id="loginWrap">
+  <div class="login-box">
+    <div class="login-logo">
+      <div class="login-hex">TD</div>
+      TRACKDRIVE
+    </div>
+    <div class="login-sub">ADMIN PANEL</div>
+    <form class="login-form" id="loginForm" onsubmit="return handleLogin(event)">
+      <input type="text" class="login-input" id="loginUser" placeholder="Username" autocomplete="username" required>
+      <input type="password" class="login-input" id="loginPass" placeholder="Password" autocomplete="current-password" required>
+      <button type="submit" class="login-btn" id="loginBtn">AUTHENTICATE</button>
+      <div class="login-error" id="loginError"></div>
+    </form>
+  </div>
+</div>
+
+<!-- ═══════ MAIN APP ═══════ -->
+<div class="app hidden" id="appWrap">
+
+  <!-- Header -->
+  <header>
+    <button class="mob-toggle" onclick="document.querySelector('aside').classList.toggle('mobile-open')">☰</button>
+    <div class="hdr-left">
+      <div class="hdr-title">Admin Panel</div>
+      <div class="hdr-badge">ADMIN</div>
+    </div>
+    <div class="hdr-right">
+      <div class="hdr-user">👤 <span id="hdrUser">admin</span></div>
+      <button class="hdr-logout" onclick="handleLogout()">LOGOUT</button>
+    </div>
+  </header>
+
+  <!-- Sidebar -->
+  <aside>
+    <div class="sb-logo">
+      <div class="sb-hex">TD</div>
+      <div class="sb-brand">TRACKDRIVE</div>
+    </div>
+    <nav class="sb-nav">
+      <div class="sb-section">Management</div>
+      <a class="sb-link active" onclick="showSection('dashboard')" data-section="dashboard">
+        <span class="icon">📊</span> Dashboard
+      </a>
+      <a class="sb-link" onclick="showSection('users')" data-section="users">
+        <span class="icon">👥</span> Users
+      </a>
+      <a class="sb-link" onclick="showSection('devices')" data-section="devices">
+        <span class="icon">📡</span> Devices
+      </a>
+      <a class="sb-link" onclick="showSection('geofences')" data-section="geofences">
+        <span class="icon">🗺️</span> Geofences
+      </a>
+      <a class="sb-link" onclick="showSection('alerts')" data-section="alerts">
+        <span class="icon">⚠️</span> Alerts
+      </a>
+      <a class="sb-link" onclick="showSection('data')" data-section="data">
+        <span class="icon">💾</span> Data
+      </a>
+    </nav>
+    <div class="sb-bottom">
+      <a class="sb-back" href="/">
+        <span class="icon">◀</span> Back to Dashboard
+      </a>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main>
+
+    <!-- ─── DASHBOARD SECTION ─── -->
+    <div class="section active" id="sec-dashboard">
+      <div class="sec-title">
+        <span class="accent">Overview</span>
+        <span class="line"></span>
+      </div>
+      <div class="stats-row" id="dashStats">
+        <div class="stat-card cyan">
+          <div class="stat-icon">📡</div>
+          <div class="stat-val" id="statDevices">—</div>
+          <div class="stat-label">Total Devices</div>
+        </div>
+        <div class="stat-card purple">
+          <div class="stat-icon">👥</div>
+          <div class="stat-val" id="statUsers">—</div>
+          <div class="stat-label">Total Users</div>
+        </div>
+        <div class="stat-card red">
+          <div class="stat-icon">⚠️</div>
+          <div class="stat-val" id="statAlerts">—</div>
+          <div class="stat-label">Active Alerts</div>
+        </div>
+        <div class="stat-card green">
+          <div class="stat-icon">📍</div>
+          <div class="stat-val" id="statTracks">—</div>
+          <div class="stat-label">Total Tracks</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">⚙️ Server Status</div>
+          <button class="btn btn-sm btn-edit" onclick="loadDashboard()">↻ Refresh</button>
+        </div>
+        <div class="panel-body">
+          <div class="server-info" id="serverInfo">
+            <div class="srv-item"><div class="srv-key">Uptime</div><div class="srv-val" id="srvUptime">—</div></div>
+            <div class="srv-item"><div class="srv-key">TCP Port</div><div class="srv-val" id="srvTcp">—</div></div>
+            <div class="srv-item"><div class="srv-key">HTTP Port</div><div class="srv-val" id="srvHttp">—</div></div>
+            <div class="srv-item"><div class="srv-key">Connected Clients</div><div class="srv-val" id="srvClients">—</div></div>
+            <div class="srv-item"><div class="srv-key">Active Sessions</div><div class="srv-val" id="srvSessions">—</div></div>
+            <div class="srv-item"><div class="srv-key">Database</div><div class="srv-val" id="srvDb">—</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── USERS SECTION ─── -->
+    <div class="section" id="sec-users">
+      <div class="sec-title">
+        <span class="accent">User Management</span>
+        <span class="line"></span>
+      </div>
+
+      <!-- Create User -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">➕ Create User</div>
+        </div>
+        <div class="panel-body">
+          <form id="createUserForm" onsubmit="return handleCreateUser(event)">
+            <div class="form-row">
+              <div class="form-group">
+                <div class="form-label">Username</div>
+                <input type="text" class="form-input" id="newUsername" placeholder="Enter username" required>
+              </div>
+              <div class="form-group">
+                <div class="form-label">Password</div>
+                <input type="password" class="form-input" id="newPassword" placeholder="Min 4 characters" required minlength="4">
+              </div>
+              <div class="form-group" style="flex:0.6;min-width:120px;">
+                <div class="form-label">Role</div>
+                <select class="form-select" id="newRole">
+                  <option value="viewer">Viewer</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <div class="form-group" style="flex:0;min-width:auto;">
+                <button type="submit" class="btn btn-primary" style="margin-top:auto;">CREATE</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Users Table -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">👥 All Users</div>
+          <button class="btn btn-sm btn-edit" onclick="loadUsers()">↻ Refresh</button>
+        </div>
+        <div class="panel-body" style="padding:0;overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Username</th>
+                <th>Role</th>
+                <th>Created</th>
+                <th>Last Login</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody">
+              <tr class="empty-row"><td colspan="6">Loading users...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── DEVICES SECTION ─── -->
+    <div class="section" id="sec-devices">
+      <div class="sec-title">
+        <span class="accent">Device Management</span>
+        <span class="line"></span>
+      </div>
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">📡 All Devices</div>
+          <button class="btn btn-sm btn-edit" onclick="loadDevices()">↻ Refresh</button>
+        </div>
+        <div class="panel-body" style="padding:0;overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>IMEI</th>
+                <th>Name</th>
+                <th>Plate</th>
+                <th>Last Seen</th>
+                <th>Positions</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="devicesTableBody">
+              <tr class="empty-row"><td colspan="8">Loading devices...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── GEOFENCES SECTION ─── -->
+    <div class="section" id="sec-geofences">
+      <div class="sec-title">
+        <span class="accent">Geofence Management</span>
+        <span class="line"></span>
+      </div>
+
+      <!-- Create Geofence -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">➕ Create Geofence</div>
+        </div>
+        <div class="panel-body">
+          <form id="createGeofenceForm" onsubmit="return handleCreateGeofence(event)">
+            <div class="form-row">
+              <div class="form-group">
+                <div class="form-label">Name</div>
+                <input type="text" class="form-input" id="gfName" placeholder="Geofence name" required>
+              </div>
+              <div class="form-group" style="flex:0.5;min-width:120px;">
+                <div class="form-label">Type</div>
+                <select class="form-select" id="gfType" onchange="toggleGfFields()">
+                  <option value="circle">Circle</option>
+                  <option value="polygon">Polygon</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <div class="form-label">Device (optional)</div>
+                <select class="form-select" id="gfDevice">
+                  <option value="">Global (all devices)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row" id="gfCircleFields">
+              <div class="form-group">
+                <div class="form-label">Center Latitude</div>
+                <input type="number" step="any" class="form-input" id="gfLat" placeholder="-6.2088">
+              </div>
+              <div class="form-group">
+                <div class="form-label">Center Longitude</div>
+                <input type="number" step="any" class="form-input" id="gfLng" placeholder="106.8456">
+              </div>
+              <div class="form-group">
+                <div class="form-label">Radius (meters)</div>
+                <input type="number" class="form-input" id="gfRadius" placeholder="500" value="500">
+              </div>
+            </div>
+            <div class="form-row" id="gfPolyFields" style="display:none;">
+              <div class="form-group" style="flex:1;">
+                <div class="form-label">Polygon Coords (JSON array of [lat, lng])</div>
+                <input type="text" class="form-input" id="gfCoords" placeholder='[[-6.21, 106.84], [-6.22, 106.85], [-6.20, 106.86]]'>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-check">
+                <input type="checkbox" id="gfAlertEnter" checked>
+                <label for="gfAlertEnter">Alert on Enter</label>
+              </div>
+              <div class="form-check">
+                <input type="checkbox" id="gfAlertExit" checked>
+                <label for="gfAlertExit">Alert on Exit</label>
+              </div>
+              <div style="flex:1;"></div>
+              <button type="submit" class="btn btn-primary">CREATE GEOFENCE</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Geofences Table -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">🗺️ All Geofences</div>
+          <button class="btn btn-sm btn-edit" onclick="loadGeofences()">↻ Refresh</button>
+        </div>
+        <div class="panel-body" style="padding:0;overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Device</th>
+                <th>Radius</th>
+                <th>Alert Enter</th>
+                <th>Alert Exit</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="geofencesTableBody">
+              <tr class="empty-row"><td colspan="8">Loading geofences...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── ALERTS SECTION ─── -->
+    <div class="section" id="sec-alerts">
+      <div class="sec-title">
+        <span class="accent">Alert History</span>
+        <span class="line"></span>
+      </div>
+
+      <!-- Filters -->
+      <div class="panel">
+        <div class="panel-body">
+          <div class="filters-bar">
+            <div class="filter-group">
+              <span class="filter-label">Device:</span>
+              <select class="form-select" id="alertFilterDevice" onchange="loadAlerts()" style="width:180px;">
+                <option value="">All Devices</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <span class="filter-label">Status:</span>
+              <select class="form-select" id="alertFilterAck" onchange="loadAlerts()" style="width:150px;">
+                <option value="">All</option>
+                <option value="unacknowledged">Unacknowledged</option>
+                <option value="acknowledged">Acknowledged</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <span class="filter-label">Limit:</span>
+              <select class="form-select" id="alertFilterLimit" onchange="loadAlerts()" style="width:90px;">
+                <option value="50">50</option>
+                <option value="100">100</option>
+                <option value="200">200</option>
+                <option value="500">500</option>
+              </select>
+            </div>
+            <button class="btn btn-sm btn-edit" onclick="loadAlerts()">↻ Refresh</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Alerts Table -->
+      <div class="panel">
+        <div class="panel-body" style="padding:0;overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Device</th>
+                <th>Type</th>
+                <th>Message</th>
+                <th>Value</th>
+                <th>Threshold</th>
+                <th>Time</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="alertsTableBody">
+              <tr class="empty-row"><td colspan="9">Loading alerts...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── DATA SECTION ─── -->
+    <div class="section" id="sec-data">
+      <div class="sec-title">
+        <span class="accent">Data Management</span>
+        <span class="line"></span>
+      </div>
+
+      <div class="data-grid">
+        <div class="data-card">
+          <h4>📦 Database Size</h4>
+          <div class="big" id="dataDbSize">—</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px;">SQLite File</div>
+        </div>
+        <div class="data-card">
+          <h4>📊 Total Positions</h4>
+          <div class="big" id="dataPositions">—</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px;">GPS Records</div>
+        </div>
+        <div class="data-card">
+          <h4>🗑️ Cleanup Policy</h4>
+          <div class="big" style="font-size:18px;color:var(--accent2);">90 Days</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px;">Auto-delete old positions</div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:20px;">
+        <div class="panel-header">
+          <div class="panel-title">🔧 Actions</div>
+        </div>
+        <div class="panel-body">
+          <div style="display:flex;gap:12px;flex-wrap:wrap;">
+            <button class="btn btn-edit" onclick="showToast('Cleanup runs automatically every 6 hours','info')">
+              ⏰ Cleanup Status
+            </button>
+            <button class="btn btn-orange" onclick="handleExportAll()">
+              📥 Export All Data (JSON)
+            </button>
+            <button class="btn btn-edit" onclick="loadDataSection()">
+              ↻ Refresh Stats
+            </button>
+          </div>
+          <div style="margin-top:16px;font-size:12px;color:var(--muted);line-height:1.8;">
+            <strong style="color:var(--accent);">Note:</strong> Data cleanup runs automatically every 6 hours.
+            Positions older than 90 days and acknowledged alerts older than 30 days are purged.
+            Device offline alerts are checked every 15 minutes.
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ═══════ EDIT DEVICE MODAL ═══════ -->
+<div class="modal-overlay hidden" id="editDeviceModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Edit Device</div>
+      <button class="modal-close" onclick="closeModal('editDeviceModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="editDeviceId">
+      <div class="form-group" style="margin-bottom:14px;">
+        <div class="form-label">Device Name</div>
+        <input type="text" class="form-input" id="editDeviceName" placeholder="Device name">
+      </div>
+      <div class="form-group">
+        <div class="form-label">Plate Number</div>
+        <input type="text" class="form-input" id="editDevicePlate" placeholder="Plate number">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal('editDeviceModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="handleSaveDevice()">SAVE</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════ EDIT GEOFENCE MODAL ═══════ -->
+<div class="modal-overlay hidden" id="editGeofenceModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Edit Geofence</div>
+      <button class="modal-close" onclick="closeModal('editGeofenceModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="editGfId">
+      <div class="form-group" style="margin-bottom:14px;">
+        <div class="form-label">Name</div>
+        <input type="text" class="form-input" id="editGfName">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <div class="form-label">Radius (meters)</div>
+          <input type="number" class="form-input" id="editGfRadius">
+        </div>
+        <div class="form-group">
+          <div class="form-label">Device ID (0 = global)</div>
+          <input type="number" class="form-input" id="editGfDevice" value="0">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-check">
+          <input type="checkbox" id="editGfAlertEnter">
+          <label for="editGfAlertEnter">Alert on Enter</label>
+        </div>
+        <div class="form-check">
+          <input type="checkbox" id="editGfAlertExit">
+          <label for="editGfAlertExit">Alert on Exit</label>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal('editGeofenceModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="handleSaveGeofence()">SAVE</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════
+let currentUser = null;
+let allDevices = [];
+let allUsers = [];
+
+// ═══════════════════════════════════════════════════════════════
+// UTILITIES
+// ═══════════════════════════════════════════════════════════════
+
+async function api(method, url, body) {
+  const opts = { method, credentials: 'include', headers: { 'Content-Type': 'application/json' } };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(url, opts);
+  if (res.status === 401) { window.location.reload(); throw new Error('Unauthorized'); }
+  if (res.status === 403) { showToast('Admin access required', 'error'); throw new Error('Forbidden'); }
+  const data = await res.json();
+  if (!data.success) throw new Error(data.error || 'Request failed');
+  return data.data || data;
+}
+
+function showToast(msg, type = 'info') {
+  const c = document.getElementById('toasts');
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  const icon = type === 'success' ? '✓' : type === 'error' ? '✗' : 'ℹ';
+  t.innerHTML = `<span>${icon}</span><span>${escapeHtml(msg)}</span>`;
+  c.appendChild(t);
+  setTimeout(() => { t.style.animation = 'toastOut .3s ease forwards'; setTimeout(() => t.remove(), 300); }, 3500);
+}
+
+function formatTime(ts) {
+  if (!ts) return '—';
+  try { return new Date(ts).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+  catch { return ts; }
+}
+
+function formatUptime(seconds) {
+  if (!seconds) return '—';
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (d > 0) return d + 'd ' + h + 'h ' + m + 'm';
+  if (h > 0) return h + 'h ' + m + 'm';
+  return m + 'm';
+}
+
+function confirm2(msg) { return window.confirm(msg); }
+
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+
+// ═══════════════════════════════════════════════════════════════
+// AUTH
+// ═══════════════════════════════════════════════════════════════
+
+async function checkAuth() {
+  try {
+    const me = await api('GET', '/api/auth/me');
+    currentUser = me;
+    if (me.role !== 'admin') {
+      document.getElementById('loginWrap').style.display = 'none';
+      document.getElementById('appWrap').classList.add('hidden');
+      showToast('Admin access required', 'error');
+      return;
+    }
+    showApp();
+  } catch (e) {
+    showLogin();
+  }
+}
+
+function showLogin() {
+  document.getElementById('loginWrap').style.display = '';
+  document.getElementById('appWrap').classList.add('hidden');
+}
+
+function showApp() {
+  document.getElementById('loginWrap').style.display = 'none';
+  document.getElementById('appWrap').classList.remove('hidden');
+  document.getElementById('hdrUser').textContent = currentUser.username;
+  loadDashboard();
+}
+
+async function handleLogin(e) {
+  e.preventDefault();
+  const user = document.getElementById('loginUser').value.trim();
+  const pass = document.getElementById('loginPass').value;
+  const errEl = document.getElementById('loginError');
+  const btn = document.getElementById('loginBtn');
+
+  if (!user || !pass) { errEl.textContent = 'Enter username and password'; return false; }
+  btn.disabled = true;
+  btn.textContent = 'AUTHENTICATING...';
+  errEl.textContent = '';
+
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: user, password: pass })
+    });
+    const data = await res.json();
+    if (!data.success) { errEl.textContent = data.error || 'Login failed'; btn.disabled = false; btn.textContent = 'AUTHENTICATE'; return false; }
+    if (data.data.user.role !== 'admin') { errEl.textContent = 'Admin access required'; btn.disabled = false; btn.textContent = 'AUTHENTICATE'; return false; }
+    currentUser = data.data.user;
+    showApp();
+  } catch (err) {
+    errEl.textContent = 'Connection error';
+    btn.disabled = false;
+    btn.textContent = 'AUTHENTICATE';
+  }
+  return false;
+}
+
+async function handleLogout() {
+  try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }); } catch {}
+  currentUser = null;
+  showLogin();
+  document.getElementById('loginForm').reset();
+  document.getElementById('loginError').textContent = '';
+  showToast('Logged out', 'info');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════════════════════════
+
+function showSection(name) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.sb-link').forEach(l => l.classList.remove('active'));
+  const sec = document.getElementById('sec-' + name);
+  if (sec) sec.classList.add('active');
+  const link = document.querySelector(`.sb-link[data-section="${name}"]`);
+  if (link) link.classList.add('active');
+  // close mobile sidebar
+  document.querySelector('aside').classList.remove('mobile-open');
+  // load data for section
+  if (name === 'dashboard') loadDashboard();
+  else if (name === 'users') loadUsers();
+  else if (name === 'devices') loadDevices();
+  else if (name === 'geofences') { loadGeofenceDevices(); loadGeofences(); }
+  else if (name === 'alerts') { loadAlertDevices(); loadAlerts(); }
+  else if (name === 'data') loadDataSection();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DASHBOARD
+// ═══════════════════════════════════════════════════════════════
+
+async function loadDashboard() {
+  try {
+    const [devices, users, alertsCount, status] = await Promise.all([
+      api('GET', '/api/devices'),
+      api('GET', '/api/admin/users'),
+      api('GET', '/api/alerts/count'),
+      api('GET', '/api/status')
+    ]);
+
+    allDevices = Array.isArray(devices) ? devices : [];
+    allUsers = Array.isArray(users) ? users : [];
+
+    document.getElementById('statDevices').textContent = allDevices.length;
+    document.getElementById('statUsers').textContent = allUsers.length;
+
+    // Count unacknowledged alerts across all devices
+    let totalUnack = 0;
+    let totalTracks = 0;
+    if (Array.isArray(alertsCount)) {
+      alertsCount.forEach(a => totalUnack += (a.unacknowledged_count || 0));
+    }
+    document.getElementById('statAlerts').textContent = totalUnack;
+
+    // Get total tracks from devices (sum positions)
+    let totalPositions = 0;
+    allDevices.forEach(d => { totalPositions += (d.total_positions || 0); });
+    document.getElementById('statTracks').textContent = totalPositions.toLocaleString();
+
+    // Server status
+    document.getElementById('srvUptime').textContent = formatUptime(status.uptime);
+    document.getElementById('srvTcp').textContent = status.tcpPort || '—';
+    document.getElementById('srvHttp').textContent = status.httpPort || '—';
+    document.getElementById('srvClients').textContent = (status.connectedDevices || []).length;
+    document.getElementById('srvSessions').textContent = status.sessions || '0';
+    document.getElementById('srvDb').textContent = status.dbPath ? status.dbPath.split(/[/\\]/).pop() : '—';
+  } catch (e) {
+    showToast('Failed to load dashboard: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// USERS
+// ═══════════════════════════════════════════════════════════════
+
+async function loadUsers() {
+  try {
+    const users = await api('GET', '/api/admin/users');
+    allUsers = Array.isArray(users) ? users : [];
+    renderUsers();
+  } catch (e) {
+    showToast('Failed to load users: ' + e.message, 'error');
+  }
+}
+
+function renderUsers() {
+  const tbody = document.getElementById('usersTableBody');
+  if (!allUsers.length) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="6">No users found</td></tr>';
+    return;
+  }
+  tbody.innerHTML = allUsers.map(u => `
+    <tr>
+      <td>${u.id}</td>
+      <td style="color:var(--text);font-weight:600;">${escapeHtml(u.username)}</td>
+      <td><span class="badge badge-${u.role}">${u.role}</span></td>
+      <td style="color:var(--muted);font-size:11px;">${formatTime(u.created_at)}</td>
+      <td style="color:var(--muted);font-size:11px;">${formatTime(u.last_login)}</td>
+      <td>
+        <div class="actions-cell">
+          ${currentUser && u.id !== currentUser.id ? `<button class="btn btn-sm btn-danger" onclick="handleDeleteUser(${u.id},'${escapeHtml(u.username)}')">✕ DELETE</button>` : '<span style="color:var(--muted);font-size:10px;letter-spacing:1px;">YOU</span>'}
+        </div>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function handleCreateUser(e) {
+  e.preventDefault();
+  const username = document.getElementById('newUsername').value.trim();
+  const password = document.getElementById('newPassword').value;
+  const role = document.getElementById('newRole').value;
+
+  if (!username || !password) { showToast('Fill in all fields', 'error'); return false; }
+  if (password.length < 4) { showToast('Password must be at least 4 characters', 'error'); return false; }
+
+  try {
+    await api('POST', '/api/admin/user', { username, password, role });
+    showToast('User created: ' + username, 'success');
+    document.getElementById('createUserForm').reset();
+    loadUsers();
+  } catch (e) {
+    showToast('Failed to create user: ' + e.message, 'error');
+  }
+  return false;
+}
+
+async function handleDeleteUser(id, name) {
+  if (!confirm2('Delete user "' + name + '"? This cannot be undone.')) return;
+  try {
+    await api('DELETE', '/api/admin/user/' + id);
+    showToast('User deleted: ' + name, 'success');
+    loadUsers();
+  } catch (e) {
+    showToast('Failed to delete user: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DEVICES
+// ═══════════════════════════════════════════════════════════════
+
+async function loadDevices() {
+  try {
+    const devices = await api('GET', '/api/devices');
+    allDevices = Array.isArray(devices) ? devices : [];
+    renderDevices();
+  } catch (e) {
+    showToast('Failed to load devices: ' + e.message, 'error');
+  }
+}
+
+function renderDevices() {
+  const tbody = document.getElementById('devicesTableBody');
+  if (!allDevices.length) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="8">No devices registered</td></tr>';
+    return;
+  }
+  tbody.innerHTML = allDevices.map(d => {
+    const lastSeen = d.last_seen ? new Date(d.last_seen).getTime() : 0;
+    const now = Date.now();
+    const isOnline = lastSeen && (now - lastSeen) < 30 * 60 * 1000;
+    return `
+    <tr>
+      <td>${d.id}</td>
+      <td style="color:var(--accent);font-weight:600;">${escapeHtml(d.imei || '—')}</td>
+      <td>${escapeHtml(d.name || '—')}</td>
+      <td style="color:var(--accent2);">${escapeHtml(d.plate_number || '—')}</td>
+      <td style="color:var(--muted);font-size:11px;">${formatTime(d.last_seen)}</td>
+      <td>${d.total_positions || 0}</td>
+      <td><span class="badge badge-${isOnline ? 'online' : 'offline'}">${isOnline ? 'ONLINE' : 'OFFLINE'}</span></td>
+      <td>
+        <div class="actions-cell">
+          <button class="btn btn-sm btn-edit" onclick="openEditDevice(${d.id},'${escapeHtml(d.name || '')}','${escapeHtml(d.plate_number || '')}')">✎ EDIT</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function openEditDevice(id, name, plate) {
+  document.getElementById('editDeviceId').value = id;
+  document.getElementById('editDeviceName').value = name;
+  document.getElementById('editDevicePlate').value = plate;
+  openModal('editDeviceModal');
+}
+
+async function handleSaveDevice() {
+  const id = document.getElementById('editDeviceId').value;
+  const name = document.getElementById('editDeviceName').value.trim();
+  const plate_number = document.getElementById('editDevicePlate').value.trim();
+
+  if (!name) { showToast('Device name is required', 'error'); return; }
+
+  try {
+    await api('PUT', '/api/device/' + id, { name, plate_number });
+    showToast('Device updated successfully', 'success');
+    closeModal('editDeviceModal');
+    loadDevices();
+  } catch (e) {
+    showToast('Failed to update device: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// GEOFENCES
+// ═══════════════════════════════════════════════════════════════
+
+function toggleGfFields() {
+  const type = document.getElementById('gfType').value;
+  document.getElementById('gfCircleFields').style.display = type === 'circle' ? '' : 'none';
+  document.getElementById('gfPolyFields').style.display = type === 'polygon' ? '' : 'none';
+}
+
+async function loadGeofenceDevices() {
+  try {
+    const devices = await api('GET', '/api/devices');
+    const devs = Array.isArray(devices) ? devices : [];
+    const sel = document.getElementById('gfDevice');
+    sel.innerHTML = '<option value="">Global (all devices)</option>';
+    devs.forEach(d => {
+      sel.innerHTML += `<option value="${d.id}">${escapeHtml(d.name || 'Device ' + d.id)} (${d.imei || '?'})</option>`;
+    });
+  } catch {}
+}
+
+async function loadGeofences() {
+  try {
+    const geofences = await api('GET', '/api/geofences');
+    const gfs = Array.isArray(geofences) ? geofences : [];
+    renderGeofences(gfs);
+  } catch (e) {
+    showToast('Failed to load geofences: ' + e.message, 'error');
+  }
+}
+
+function renderGeofences(gfs) {
+  const tbody = document.getElementById('geofencesTableBody');
+  if (!gfs.length) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="8">No geofences configured</td></tr>';
+    return;
+  }
+  tbody.innerHTML = gfs.map(g => {
+    const deviceName = g.device_id ? getDeviceName(g.device_id) : 'Global';
+    const radius = g.radius_m ? g.radius_m + 'm' : '—';
+    return `
+    <tr>
+      <td>${g.id}</td>
+      <td style="color:var(--text);font-weight:600;">${escapeHtml(g.name)}</td>
+      <td><span class="badge badge-${g.type || 'circle'}">${g.type || 'circle'}</span></td>
+      <td style="color:var(--muted);">${escapeHtml(deviceName)}</td>
+      <td>${radius}</td>
+      <td>${g.alert_on_enter ? '✅' : '❌'}</td>
+      <td>${g.alert_on_exit ? '✅' : '❌'}</td>
+      <td>
+        <div class="actions-cell">
+          <button class="btn btn-sm btn-edit" onclick='openEditGeofence(${JSON.stringify(g).replace(/'/g, "&#39;")})'>✎ EDIT</button>
+          <button class="btn btn-sm btn-danger" onclick="handleDeleteGeofence(${g.id},'${escapeHtml(g.name)}')">✕</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function handleCreateGeofence(e) {
+  e.preventDefault();
+  const name = document.getElementById('gfName').value.trim();
+  const type = document.getElementById('gfType').value;
+  const deviceId = document.getElementById('gfDevice').value;
+  const alertOnEnter = document.getElementById('gfAlertEnter').checked;
+  const alertOnExit = document.getElementById('gfAlertExit').checked;
+
+  if (!name) { showToast('Name is required', 'error'); return false; }
+
+  const payload = { name, type, alertOnEnter, alertOnExit };
+  if (deviceId) payload.deviceId = parseInt(deviceId);
+
+  if (type === 'circle') {
+    const lat = parseFloat(document.getElementById('gfLat').value);
+    const lng = parseFloat(document.getElementById('gfLng').value);
+    const radius = parseInt(document.getElementById('gfRadius').value) || 500;
+    if (isNaN(lat) || isNaN(lng)) { showToast('Valid latitude and longitude required', 'error'); return false; }
+    payload.coords = [[lat, lng]];
+    payload.radius = radius;
+  } else {
+    const coordsStr = document.getElementById('gfCoords').value.trim();
+    if (!coordsStr) { showToast('Polygon coordinates required', 'error'); return false; }
+    try {
+      payload.coords = JSON.parse(coordsStr);
+      if (!Array.isArray(payload.coords) || payload.coords.length < 3) {
+        showToast('Polygon needs at least 3 coordinate pairs', 'error');
+        return false;
+      }
+    } catch {
+      showToast('Invalid coordinates JSON', 'error');
+      return false;
+    }
+  }
+
+  try {
+    await api('POST', '/api/geofence', payload);
+    showToast('Geofence created: ' + name, 'success');
+    document.getElementById('createGeofenceForm').reset();
+    document.getElementById('gfAlertEnter').checked = true;
+    document.getElementById('gfAlertExit').checked = true;
+    toggleGfFields();
+    loadGeofences();
+  } catch (e) {
+    showToast('Failed to create geofence: ' + e.message, 'error');
+  }
+  return false;
+}
+
+function openEditGeofence(g) {
+  document.getElementById('editGfId').value = g.id;
+  document.getElementById('editGfName').value = g.name || '';
+  document.getElementById('editGfRadius').value = g.radius_m || '';
+  document.getElementById('editGfDevice').value = g.device_id || 0;
+  document.getElementById('editGfAlertEnter').checked = !!g.alert_on_enter;
+  document.getElementById('editGfAlertExit').checked = !!g.alert_on_exit;
+  openModal('editGeofenceModal');
+}
+
+async function handleSaveGeofence() {
+  const id = document.getElementById('editGfId').value;
+  const name = document.getElementById('editGfName').value.trim();
+  const radius = parseInt(document.getElementById('editGfRadius').value) || undefined;
+  const deviceId = parseInt(document.getElementById('editGfDevice').value) || null;
+  const alertOnEnter = document.getElementById('editGfAlertEnter').checked;
+  const alertOnExit = document.getElementById('editGfAlertExit').checked;
+
+  if (!name) { showToast('Name is required', 'error'); return; }
+
+  const payload = { name, alert_on_enter: alertOnEnter, alert_on_exit: alertOnExit };
+  if (radius) payload.radius_m = radius;
+  payload.device_id = deviceId;
+
+  try {
+    await api('PUT', '/api/geofence/' + id, payload);
+    showToast('Geofence updated', 'success');
+    closeModal('editGeofenceModal');
+    loadGeofences();
+  } catch (e) {
+    showToast('Failed to update geofence: ' + e.message, 'error');
+  }
+}
+
+async function handleDeleteGeofence(id, name) {
+  if (!confirm2('Delete geofence "' + name + '"?')) return;
+  try {
+    await api('DELETE', '/api/geofence/' + id);
+    showToast('Geofence deleted: ' + name, 'success');
+    loadGeofences();
+  } catch (e) {
+    showToast('Failed to delete geofence: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ALERTS
+// ═══════════════════════════════════════════════════════════════
+
+async function loadAlertDevices() {
+  try {
+    const devices = await api('GET', '/api/devices');
+    const devs = Array.isArray(devices) ? devices : [];
+    const sel = document.getElementById('alertFilterDevice');
+    sel.innerHTML = '<option value="">All Devices</option>';
+    devs.forEach(d => {
+      sel.innerHTML += `<option value="${d.id}">${escapeHtml(d.name || 'Device ' + d.id)}</option>`;
+    });
+  } catch {}
+}
+
+async function loadAlerts() {
+  try {
+    const deviceId = document.getElementById('alertFilterDevice').value;
+    const ackFilter = document.getElementById('alertFilterAck').value;
+    const limit = document.getElementById('alertFilterLimit').value || 50;
+
+    let url = '/api/alerts?limit=' + limit;
+    if (deviceId) url += '&deviceId=' + deviceId;
+    if (ackFilter === 'unacknowledged') url += '&unacknowledged=true';
+
+    const alerts = await api('GET', url);
+    const arr = Array.isArray(alerts) ? alerts : [];
+
+    // Client-side filter for acknowledged if needed
+    let filtered = arr;
+    if (ackFilter === 'acknowledged') {
+      filtered = arr.filter(a => a.acknowledged);
+    } else if (ackFilter === 'unacknowledged') {
+      // Already filtered by API
+    }
+
+    renderAlerts(filtered);
+  } catch (e) {
+    showToast('Failed to load alerts: ' + e.message, 'error');
+  }
+}
+
+function renderAlerts(alerts) {
+  const tbody = document.getElementById('alertsTableBody');
+  if (!alerts.length) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="9">No alerts found</td></tr>';
+    return;
+  }
+  tbody.innerHTML = alerts.map(a => `
+    <tr style="${!a.acknowledged ? 'background:rgba(255,60,60,0.02);' : ''}">
+      <td>${a.id}</td>
+      <td style="color:var(--accent);">${escapeHtml(a.device_name || ('Device #' + a.device_id))}</td>
+      <td><span class="badge badge-${a.type === 'speed' ? 'unack' : 'circle'}">${a.type || '—'}</span></td>
+      <td style="max-width:300px;word-break:break-word;">${escapeHtml(a.message || '—')}</td>
+      <td>${a.value != null ? a.value : '—'}</td>
+      <td>${a.threshold != null ? a.threshold : '—'}</td>
+      <td style="color:var(--muted);font-size:11px;white-space:nowrap;">${formatTime(a.created_at)}</td>
+      <td><span class="badge badge-${a.acknowledged ? 'ack' : 'unack'}">${a.acknowledged ? 'ACK' : 'NEW'}</span></td>
+      <td>
+        <div class="actions-cell">
+          ${!a.acknowledged ? `<button class="btn btn-sm btn-ack" onclick="handleAckAlert(${a.id})">✓ ACK</button>` : '<span style="color:var(--muted);font-size:10px;">—</span>'}
+        </div>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function handleAckAlert(id) {
+  try {
+    await api('PUT', '/api/alert/' + id + '/acknowledge');
+    showToast('Alert acknowledged', 'success');
+    loadAlerts();
+  } catch (e) {
+    showToast('Failed to acknowledge alert: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DATA MANAGEMENT
+// ═══════════════════════════════════════════════════════════════
+
+async function loadDataSection() {
+  try {
+    const devices = await api('GET', '/api/devices');
+    const devs = Array.isArray(devices) ? devices : [];
+    let totalPositions = 0;
+    devs.forEach(d => { totalPositions += (d.total_positions || 0); });
+    document.getElementById('dataPositions').textContent = totalPositions.toLocaleString();
+    document.getElementById('dataDbSize').textContent = '~' + Math.round(totalPositions * 0.0005 * 100) / 100 + ' KB';
+  } catch {
+    document.getElementById('dataPositions').textContent = '—';
+    document.getElementById('dataDbSize').textContent = '—';
+  }
+}
+
+async function handleExportAll() {
+  if (!confirm2('Export all device data as JSON?')) return;
+  try {
+    const devices = await api('GET', '/api/devices');
+    const devs = Array.isArray(devices) ? devices : [];
+    if (!devs.length) { showToast('No devices to export', 'error'); return; }
+
+    showToast('Preparing export for ' + devs.length + ' devices...', 'info');
+    const exportData = { exported_at: new Date().toISOString(), devices: [] };
+
+    for (const d of devs) {
+      try {
+        const positions = await api('GET', '/api/positions/' + d.id + '/all');
+        exportData.devices.push({
+          device: { id: d.id, imei: d.imei, name: d.name, plate_number: d.plate_number },
+          positions: Array.isArray(positions) ? positions : (positions && positions.data ? positions.data : [])
+        });
+      } catch {
+        exportData.devices.push({ device: { id: d.id, imei: d.imei }, positions: [] });
+      }
+    }
+
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'trackdrive_export_all_' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('Export downloaded', 'success');
+  } catch (e) {
+    showToast('Export failed: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════════
+
+function getDeviceName(id) {
+  const d = allDevices.find(x => x.id === id);
+  return d ? (d.name || 'Device ' + id) : 'Device #' + id;
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════
+
+// NOTE: admin.html is served as a static file. Auth is handled client-side via checkAuth()
+// called on DOMContentLoaded. Non-admin users are redirected / shown login. This is intentional
+// since the actual data is protected by server-side auth on each API endpoint.
+document.addEventListener('DOMContentLoaded', () => {
+  checkAuth();
+});
+</script>
+</body>
+</html>

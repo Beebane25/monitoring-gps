@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Database files
+trackdrive.db
+trackdrive.db-wal
+trackdrive.db-shm
+
+# Environment variables
+.env
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

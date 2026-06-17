@@ -1,0 +1,881 @@
+============================================================
+   TRACKDRIVE GPS v2.0 — PANDUAN DEPLOY SERVER
+   Agar server terus berjalan, aman, dan bisa diakses FMB130
+============================================================
+
+TANGGAL: 17 Juni 2026
+VERSI  : 2.0
+TARGET : Windows Server / PC yang jadi server
+
+------------------------------------------------------------
+DAFTAR ISI
+------------------------------------------------------------
+  [A] Environment Variables (Konfigurasi)
+  [B] Persiapan Awal
+  [C] Buat User Admin Pertama
+  [D] Agar Server Terus Berjalan (Auto-Restart)
+  [E] Keamanan — Hardening Server
+  [F] HTTPS dengan Reverse Proxy
+  [G] Akses dari Internet (Port Forwarding / Tunnel)
+  [H] Monitoring & Maintenance
+  [I] Troubleshooting
+
+============================================================
+[A] ENVIRONMENT VARIABLES (KONFIGURASI)
+============================================================
+
+Semua konfigurasi diatur melalui environment variables.
+Buat file .env berdasarkan .env.example, atau set langsung
+sebelum menjalankan server.
+
+------------------------------------------------------------
+A.1 — TCP_SERVER SETTINGS
+------------------------------------------------------------
+
+  TCP_PORT=5027
+    Port yang didengarkan untuk koneksi dari FMB130.
+    Default: 5027. FMB130 harus dikonfigurasi ke port ini.
+    Untuk keamanan, bisa diganti ke port custom (misal: 51847).
+
+  TCP_HOST=0.0.0.0
+    Bind address TCP server.
+    0.0.0.0 = dengarkan dari semua interface.
+    127.0.0.1 = hanya dari localhost (testing).
+
+------------------------------------------------------------
+A.2 — HTTP SERVER SETTINGS
+------------------------------------------------------------
+
+  HTTP_PORT=3000
+    Port untuk HTTP server (REST API + Frontend).
+    Default: 3000. Frontend bisa diakses di http://localhost:3000.
+    Admin panel: http://localhost:3000/admin
+
+  HTTP_HOST=0.0.0.0
+    Bind address HTTP server.
+    0.0.0.0 = dengarkan dari semua interface.
+
+------------------------------------------------------------
+A.3 — DATABASE
+------------------------------------------------------------
+
+  DB_PATH=./trackdrive.db
+    Path file database SQLite.
+    Default: ./trackdrive.db (di folder project).
+    File dibuat otomatis saat server pertama kali dijalankan.
+    Format path bisa absolut (misal: D:\data\trackdrive.db)
+    atau relatif terhadap folder project.
+
+------------------------------------------------------------
+A.4 — API KEY (KEAMANAN)
+------------------------------------------------------------
+
+  API_KEY=your-secret-api-key-here
+    Jika diset, SEMUA endpoint /api/* (kecuali /api/auth/*)
+    akan memerlukan header X-API-Key atau query parameter
+    ?api_key=xxx untuk bisa diakses.
+
+    Sangat direkomendasikan untuk produksi!
+    Contoh: API_KEY=my-sup3r-s3cr3t-4nd-l0ng-4p1-k3y-2026
+
+    Cara pakai:
+      curl -H "X-API-Key: your-api-key" http://localhost:3000/api/status
+      curl "http://localhost:3000/api/status?api_key=your-api-key"
+
+    Jika kosong (default), semua API bisa diakses tanpa API key.
+
+------------------------------------------------------------
+A.5 — IMEI WHITELIST (KEAMANAN)
+------------------------------------------------------------
+
+  ALLOWED_IMEIS=860000051432619,860000051432620
+    Daftar IMEI perangkat GPS yang diizinkan terhubung via TCP.
+    Pisahkan dengan koma. Spasi di sekitar koma diabaikan.
+
+    Jika diset, HANYA perangkat dengan IMEI ini yang bisa
+    mengirim data ke TCP server. Perangkat lain akan ditolak.
+
+    Jika kosong (default), semua perangkat diperbolehkan.
+    Cek IMEI:
+      - Di bodi FMB130 (sticker)
+      - Kirim SMS: "getimei" ke nomor SIM di FMB130
+
+------------------------------------------------------------
+A.6 — CORS ORIGIN
+------------------------------------------------------------
+
+  CORS_ORIGIN=http://localhost:3000,https://gps.kantor.com
+    Origin yang diizinkan untuk CORS (Cross-Origin Resource
+    Sharing). Pisahkan dengan koma untuk beberapa origin.
+
+    Berguna jika frontend diakses dari domain berbeda.
+    Jika kosong (default), semua origin diizinkan.
+
+------------------------------------------------------------
+A.7 — SESSION SECRET
+------------------------------------------------------------
+
+  SESSION_SECRET=your-unique-random-secret-string-here
+    Secret key untuk generate session token.
+    WAJIB diganti di produksi! Gunakan string acak yang panjang.
+
+    Cara generate:
+      node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+
+    Default: trackdrive-session-secret-change-me
+    Jika tidak diganti, session bisa diretas.
+
+------------------------------------------------------------
+A.8 — CONTOH FILE .ENV LENGKAP
+------------------------------------------------------------
+
+  # TCP server settings
+  TCP_PORT=5027
+  TCP_HOST=0.0.0.0
+
+  # HTTP server settings
+  HTTP_PORT=3000
+  HTTP_HOST=0.0.0.0
+
+  # Database
+  DB_PATH=./trackdrive.db
+
+  # API Key (WAJIB untuk produksi)
+  API_KEY=my-sup3r-s3cr3t-4nd-l0ng-4p1-k3y-2026
+
+  # IMEI Whitelist (koma-separated)
+  ALLOWED_IMEIS=860000051432619,860000051432620
+
+  # CORS Origin (opsional)
+  CORS_ORIGIN=http://localhost:3000
+
+  # Session Secret (WAJIB diganti!)
+  SESSION_SECRET=RandomString64 karakter dari crypto.randomBytes
+
+============================================================
+[B] PERSIAPAN AWAL
+============================================================
+
+1. Pastikan Node.js sudah terinstall (versi 18+)
+   Cek: node --version
+   Cek: npm --version
+
+2. Masuk ke folder project:
+   cd "C:\Users\user\Documents\pribadi\project monitoring gps"
+
+3. Install dependencies (termasuk bcryptjs untuk v2.0):
+   npm install
+
+   Pastikan ada 3 dependencies utama:
+   - better-sqlite3  (driver SQLite)
+   - bcryptjs        (hashing password)
+   - cookie-parser   (parsing cookie session)
+
+4. Buat file .env:
+   copy .env.example .env
+   Kemudian edit .env sesuai panduan di bagian [A].
+
+5. Test jalankan sekali dulu:
+   node server.js
+   Pastikan muncul:
+     [TCP] Server listening on 0.0.0.0:5027
+     [HTTP] REST API listening on 0.0.0.0:3000
+   Tekan Ctrl+C untuk berhenti.
+
+6. Cek IP komputer (untuk konfigurasi FMB130):
+   ipconfig
+   Catat IPv4 Address (misal: 192.168.1.100)
+
+============================================================
+[C] BUAT USER ADMIN PERTAMA
+============================================================
+
+Server v2.0 TIDAK memiliki user admin default.
+Anda HARUS membuat user admin setelah pertama kali menjalankan server.
+
+------------------------------------------------------------
+C.1 — VIA API (Saat server berjalan)
+------------------------------------------------------------
+
+  # Jika API_KEY sudah diset, tambahkan header X-API-Key
+  curl -X POST http://localhost:3000/api/admin/user \
+    -H "Content-Type: application/json" \
+    -d '{"username":"admin","password":"your_strong_password","role":"admin"}'
+
+  Contoh dengan API key:
+  curl -X POST http://localhost:3000/api/admin/user \
+    -H "Content-Type: application/json" \
+    -H "X-API-Key: your-api-key" \
+    -d '{"username":"admin","password":"your_strong_password","role":"admin"}'
+
+  Role yang tersedia:
+    "admin"  — Akses penuh (CRUD user, semua API)
+    "viewer" — Hanya baca data
+
+------------------------------------------------------------
+C.2 — VIA SCRIPT NODE.JS (Tanpa server berjalan)
+------------------------------------------------------------
+
+  node -e "
+    const GPSDatabase = require('./database');
+    const bcrypt = require('bcryptjs');
+    const db = new GPSDatabase('./trackdrive.db').open();
+    const hash = bcrypt.hashSync('your_strong_password', 10);
+    db.registerUser('admin', hash, 'admin');
+    console.log('Admin user created successfully!');
+    db.close();
+  "
+
+  Ganti 'your_strong_password' dengan password yang kuat.
+
+------------------------------------------------------------
+C.3 — VERIFIKASI
+------------------------------------------------------------
+
+  # Login untuk test
+  curl -X POST http://localhost:3000/api/auth/login \
+    -H "Content-Type: application/json" \
+    -d '{"username":"admin","password":"your_strong_password"}'
+
+  Response harus:
+    {"success":true,"data":{"user":{"id":1,"username":"admin","role":"admin"},"token":"..."}}
+
+  Buka browser:
+    http://localhost:3000/admin
+  Login dengan username dan password yang dibuat.
+
+============================================================
+[D] AGAR SERVER TERUS BERJALAN (AUTO-RESTART)
+============================================================
+
+Ada 3 opsi. Pilih salah satu:
+
+------------------------------------------------------------
+OPSI 1: PM2 (REKOMENDASI TERBAIK)
+------------------------------------------------------------
+
+PM2 adalah process manager untuk Node.js yang bisa:
+  - Auto-restart saat crash
+  - Auto-start saat PC boot
+  - Log management
+  - Monitoring
+
+Langkah:
+  1. Install PM2 secara global:
+     npm install -g pm2
+
+  2. Jalankan server dengan PM2:
+     cd "C:\Users\user\Documents\pribadi\project monitoring gps"
+     pm2 start server.js --name trackdrive
+
+  3. Cek status:
+     pm2 status
+
+  4. Agar auto-start saat Windows boot:
+     pm2-startup install
+     pm2 save
+
+  5. Perintah berguna lainnya:
+     pm2 logs trackdrive     ← lihat log realtime
+     pm2 restart trackdrive  ← restart server
+     pm2 stop trackdrive     ← hentikan server
+     pm2 delete trackdrive   ← hapus dari PM2
+     pm2 monit               ← monitor CPU/RAM realtime
+
+  6. Jika PM2 tidak auto-start di Windows:
+     Buat shortcut di Startup folder:
+     - Tekan Win+R, ketik: shell:startup
+     - Buat shortcut baru, target:
+       pm2 resurrect
+     - Atau buat file start-trackdrive.bat:
+
+       @echo off
+       cd /d "C:\Users\user\Documents\pribadi\project monitoring gps"
+       pm2 resurrect
+
+------------------------------------------------------------
+OPSI 2: NSSM — Windows Service
+------------------------------------------------------------
+
+NSSM (Non-Sucking Service Manager) membuat Node.js
+jalan sebagai Windows Service (auto-start, auto-restart).
+
+Langkah:
+  1. Download NSSM dari: https://nssm.cc/download
+  2. Extract nssm.exe ke folder, misal: C:\nssm\
+  3. Buka CMD sebagai Administrator, jalankan:
+
+     C:\nssm\nssm.exe install TrackDriveGPS
+
+  4. Di jendela NSSM yang muncul:
+     Path       : C:\Program Files\nodejs\node.exe
+     Startup dir: C:\Users\user\Documents\pribadi\project monitoring gps
+     Arguments  : server.js
+
+  5. Tab Options:
+     Display name : TrackDrive GPS Server
+     Startup type : Automatic
+
+  6. Tab Recovery:
+     First failure  : Restart the Service
+     Second failure : Restart the Service
+     Restart delay  : 5000 ms
+
+  7. Tab I/O:
+     Output (stdout): C:\Users\user\Documents\pribadi\project monitoring gps\logs\nssm-stdout.log
+     Error (stderr) : C:\Users\user\Documents\pribadi\project monitoring gps\logs\nssm-stderr.log
+     Buat folder logs terlebih dahulu!
+
+  8. Klik Install Service
+
+  9. Jalankan service:
+     net start TrackDriveGPS
+
+  10. Perintah lain:
+      net stop TrackDriveGPS       ← hentikan
+      C:\nssm\nssm.exe remove TrackDriveGPS  ← hapus
+
+------------------------------------------------------------
+OPSI 3: Task Scheduler (Sederhana)
+------------------------------------------------------------
+
+Langkah:
+  1. Buka Task Scheduler (search di Start Menu)
+  2. Create Task baru
+  3. General:
+     Name: TrackDrive GPS Server
+     Run whether user is logged on or not
+  4. Triggers:
+     New > At startup
+  5. Actions:
+     New > Start a program
+     Program: C:\Program Files\nodejs\node.exe
+     Arguments: server.js
+     Start in: C:\Users\user\Documents\pribadi\project monitoring gps
+  6. Settings:
+     Restart if the task fails: 1 minute, 3 times
+     If the task is already running: Do not start a new instance
+
+============================================================
+[E] KEAMANAN — HARDENING SERVER (v2.0)
+============================================================
+
+v2.0 memiliki multiple layer keamanan. Aktifkan semua yang relevan.
+
+------------------------------------------------------------
+E.1 — FIREWALL WINDOWS (WAJIB)
+------------------------------------------------------------
+
+Buka CMD sebagai Administrator:
+
+  1. Hapus rule lama (jika ada):
+     netsh advfirewall firewall delete rule name="TrackDrive TCP"
+     netsh advfirewall firewall delete rule name="TrackDrive HTTP"
+
+  2. Izinkan hanya IP tertentu untuk TCP port 5027:
+     (Ganti IP sesuai jaringan FMB130)
+
+     Untuk satu IP:
+     netsh advfirewall firewall add rule ^
+       name="TrackDrive TCP" ^
+       dir=in action=allow protocol=tcp localport=5027 ^
+       remoteip=192.168.1.0/24
+
+     Untuk beberapa IP:
+     netsh advfirewall firewall add rule ^
+       name="TrackDrive TCP" ^
+       dir=in action=allow protocol=tcp localport=5027 ^
+       remoteip=1.2.3.4,5.6.7.8,192.168.1.0/24
+
+  3. Izinkan akses HTTP (untuk frontend):
+     Hanya untuk jaringan lokal:
+     netsh advfirewall firewall add rule ^
+       name="TrackDrive HTTP" ^
+       dir=in action=allow protocol=tcp localport=3000 ^
+       remoteip=192.168.1.0/24
+
+     Atau dari mana saja (jika perlu):
+     netsh advfirewall firewall add rule ^
+       name="TrackDrive HTTP" ^
+       dir=in action=allow protocol=tcp localport=3000
+
+  4. Cek rules:
+     netsh advfirewall firewall show rule name="TrackDrive TCP"
+     netsh advfirewall firewall show rule name="TrackDrive HTTP"
+
+  5. Hapus rule:
+     netsh advfirewall firewall delete rule name="TrackDrive TCP"
+     netsh advfirewall firewall delete rule name="TrackDrive HTTP"
+
+------------------------------------------------------------
+E.2 — API KEY AUTHENTICATION (SANGAT DIREKOMENDASIKAN)
+------------------------------------------------------------
+
+v2.0 mendukung API key via environment variable (tidak perlu edit
+source code lagi!).
+
+1. Set API_KEY di file .env:
+   API_KEY=my-sup3r-s3cr3t-4nd-l0ng-4p1-k3y-2026
+
+2. Semua endpoint /api/* (kecuali /api/auth/*) sekarang
+   memerlukan header X-API-Key atau query ?api_key=xxx.
+
+3. Contoh akses dengan API key:
+   curl -H "X-API-Key: my-sup3r-s3cr3t-4nd-l0ng-4p1-k3y-2026" \
+     http://localhost:3000/api/status
+
+4. Tanpa API key akan mendapat response:
+   {"success":false,"error":"Invalid or missing API key"}
+
+Catatan:
+  - Endpoint /api/auth/* TIDAK memerlukan API key
+    (karena user perlu login dulu)
+  - Auth endpoints dilindungi rate limiting (10 req/menit per IP)
+  - Gunakan API key yang panjang dan rumit (minimal 32 karakter)
+
+------------------------------------------------------------
+E.3 — WHITELIST IMEI (SANGAT DIREKOMENDASIKAN)
+------------------------------------------------------------
+
+Agar hanya FMB130 Anda yang bisa terkoneksi dan mengirim data:
+
+1. Set ALLOWED_IMEIS di file .env:
+   ALLOWED_IMEIS=860000051432619,860000051432620
+
+2. Pisahkan beberapa IMEI dengan koma.
+
+3. Perangkat dengan IMEI tidak terdaftar akan ditolak:
+   [TCP] ✗ IMEI ditolak: 860000099999999
+
+4. Cek IMEI perangkat:
+   - Di bodi FMB130 (sticker)
+   - Kirim SMS: "getimei" ke nomor SIM di FMB130
+
+Catatan:
+  - Jika kosong, semua IMEI diperbolehkan (tidak direkomendasikan
+    untuk produksi)
+  - FMB130 yang ditolak akan menerima IMEI response (false) lalu
+    koneksi diputus
+
+------------------------------------------------------------
+E.4 — RATE LIMITING (OTOMATIS)
+------------------------------------------------------------
+
+v2.0 memiliki rate limiting bawaan:
+  - API endpoints: 100 request per menit per IP
+  - Auth endpoints: 10 request per menit per IP
+
+Rate limit di-reset setiap menit. Jika terlampaui:
+  {"success":false,"error":"Rate limit exceeded"}
+
+Tidak perlu konfigurasi tambahan — sudah aktif secara otomatis.
+
+------------------------------------------------------------
+E.5 — GANTI PORT DEFAULT (OPSIONAL)
+------------------------------------------------------------
+
+Port default (5027, 3000) mudah ditebak. Ganti via .env:
+
+  TCP_PORT=51847
+  HTTP_PORT=51848
+
+  Jangan lupa update firewall rules dan konfigurasi FMB130 juga!
+
+------------------------------------------------------------
+E.6 — SESSION SECRET
+------------------------------------------------------------
+
+WAJIB mengganti SESSION_SECRET default untuk produksi!
+
+  1. Generate secret baru:
+     node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+
+  2. Set di .env:
+     SESSION_SECRET=<hasil generated>
+
+  3. Jika tidak diganti, session token bisa diprediksi.
+
+============================================================
+[F] HTTPS DENGAN REVERSE PROXY
+============================================================
+
+HTTPS hanya untuk web frontend (port 3000).
+Port TCP 5027 (untuk FMB130) TIDAK bisa pakai HTTPS karena
+FMB130 menggunakan protokol TCP mentah (Codec 8).
+
+------------------------------------------------------------
+F.1 — CADDY (REKOMENDASI — OTOMATIS HTTPS)
+------------------------------------------------------------
+
+Caddy secara otomatis mendapatkan SSL certificate dari
+Let's Encrypt.
+
+1. Download Caddy dari https://caddyserver.com/download
+
+2. Buat file Caddyfile:
+
+   gps.kantor.com {
+     # HTTPS otomatis
+     reverse_proxy localhost:3000
+
+     # Header keamanan
+     header {
+       X-Content-Type-Options nosniff
+       X-Frame-Options DENY
+       Referrer-Policy strict-origin-when-cross-origin
+       Strict-Transport-Security "max-age=31536000; includeSubDomains"
+     }
+   }
+
+3. Jalankan:
+   caddy run --config Caddyfile
+
+4. Untuk running sebagai service Windows:
+   caddy install
+   caddy start
+
+5. Pastikan DNS sudah mengarah ke IP server:
+   gps.kantor.com → IP_PUBLIK_SERVER
+
+------------------------------------------------------------
+F.2 — NGINX + LET'S ENCRYPT (MANUAL)
+------------------------------------------------------------
+
+1. Install Nginx: https://nginx.org/download/
+
+2. Install certbot: https://certbot.eff.org/
+
+3. Dapatkan certificate:
+   certbot certonly --nginx -d gps.kantor.com
+
+4. Konfigurasi Nginx:
+
+   server {
+       listen 443 ssl http2;
+       server_name gps.kantor.com;
+
+       ssl_certificate     /etc/letsencrypt/live/gps.kantor.com/fullchain.pem;
+       ssl_certificate_key /etc/letsencrypt/live/gps.kantor.com/privkey.pem;
+
+       # TLS modern
+       ssl_protocols TLSv1.2 TLSv1.3;
+       ssl_ciphers HIGH:!aNULL:!MD5;
+
+       # Security headers
+       add_header X-Content-Type-Options nosniff always;
+       add_header X-Frame-Options DENY always;
+       add_header Strict-Transport-Security "max-age=31536000" always;
+
+       location / {
+           proxy_pass http://localhost:3000;
+           proxy_http_version 1.1;
+           proxy_set_header Upgrade $http_upgrade;
+           proxy_set_header Connection 'upgrade';
+           proxy_set_header Host $host;
+           proxy_set_header X-Real-IP $remote_addr;
+           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+           proxy_set_header X-Forwarded-Proto $scheme;
+           proxy_cache_bypass $http_upgrade;
+       }
+   }
+
+   # Redirect HTTP ke HTTPS
+   server {
+       listen 80;
+       server_name gps.kantor.com;
+       return 301 https://$server_name$request_uri;
+   }
+
+5. Reload Nginx:
+   nginx -s reload
+
+6. Auto-renew certificate:
+   certbot renew --dry-run
+
+------------------------------------------------------------
+F.3 — CATATAN PENTING HTTPS
+------------------------------------------------------------
+
+- HTTPS hanya melindungi frontend/API di port HTTP.
+- Koneksi FMB130 → TCP Server tetap pakai TCP mentah (tidak
+  terenkripsi). FMB130 tidak mendukung TLS.
+- Untuk enkripsi data GPS end-to-end, pertimbangkan VPN
+  antara lokasi FMB130 dan server.
+
+============================================================
+[G] AKSES DARI INTERNET (PORT FORWARDING)
+============================================================
+
+Jika FMB130 dan server tidak di jaringan yang sama
+(FMB130 di jalan, server di rumah/kantor):
+
+------------------------------------------------------------
+G.1 — PORT FORWARDING DI ROUTER
+------------------------------------------------------------
+
+  1. Buka halaman admin router (biasanya 192.168.1.1)
+  2. Cari menu Port Forwarding / Virtual Server
+  3. Tambah rule untuk TCP:
+     External Port : 5027 (atau port custom Anda)
+     Internal IP   : IP lokal server (misal 192.168.1.100)
+     Internal Port : 5027
+     Protocol      : TCP
+  4. Tambah juga untuk HTTP (jika akses dari luar):
+     External Port : 3000
+     Internal IP   : 192.168.1.100
+     Internal Port : 3000
+     Protocol      : TCP
+  5. Save & restart router
+
+  6. Cek IP publik Anda:
+     Buka https://whatismyip.com di browser
+
+  7. Test dari luar:
+     curl http://IP_PUBLIK_ANDA:3000/api/status
+
+  8. Konfigurasi FMB130:
+     Server IP: IP_PUBLIK_ANDA
+     Server Port: 5027
+
+  ⚠️  Penting: Jika menggunakan HTTPS via reverse proxy,
+      port HTTP di router TIDAK perlu dibuka. Cukup port 443.
+
+------------------------------------------------------------
+G.2 — NGROK (ALTERNATIF TANPA PORT FORWARDING)
+------------------------------------------------------------
+
+Ngrok membuat tunnel dari internet ke localhost.
+
+  1. Daftar di https://ngrok.com (gratis)
+  2. Download ngrok
+  3. Setup authtoken:
+     ngrok config add-authtoken TOKEN_ANDA
+
+  4. Jalankan tunnel untuk TCP:
+     ngrok tcp 5027
+
+  5. Ngrok akan kasih URL, misal:
+     tcp://0.tcp.ngrok.io:12345
+
+  6. Konfigurasi FMB130:
+     Server IP: 0.tcp.ngrok.io
+     Server Port: 12345
+
+  7. Untuk HTTP frontend:
+     ngrok http 3000
+
+  Kekurangan: URL berubah setiap restart (kecuali bayar).
+
+------------------------------------------------------------
+G.3 — DDNS (JIKA IP PUBLIK DINAMIS)
+------------------------------------------------------------
+
+Jika IP publik berubah-ubah, pakai DDNS:
+
+  1. Daftar DDNS gratis (misal: No-IP, Dynu, DuckDNS)
+  2. Buat hostname, misal: mygps.ddns.net
+  3. Install DDNS client di server agar hostname
+     selalu mengarah ke IP publik terbaru
+  4. Konfigurasi FMB130 pakai hostname:
+     Server IP: mygps.ddns.net
+     Server Port: 5027
+
+============================================================
+[H] MONITORING & MAINTENANCE
+============================================================
+
+H.1 — CEK LOG
+
+  PM2:
+    pm2 logs trackdrive --lines 100
+
+  NSSM:
+    Cek file log yang dikonfigurasi di NSSM, atau
+    Event Viewer > Windows Logs > Application
+
+  Manual:
+    node server.js > server.log 2>&1
+
+  Log penting yang perlu diperhatikan:
+    [TCP] → Koneksi device, IMEI ditolak
+    [AUTH] → Login/logout user
+    [GEOFENCE] → Geofence dibuat/diupdate/dihapus
+    [ALERT] → Alert acknowledge
+    [CLEANUP] → Data cleanup otomatis
+    [OFFLINE] → Device offline terdeteksi
+    [ADMIN] → User dibuat/dihapus
+    [SERVER-TRACK] → Track disimpan/dihapus
+
+H.2 — CEK DATABASE SIZE
+
+  Cek ukuran file trackdrive.db:
+    dir "C:\Users\user\Documents\pribadi\project monitoring gps\trackdrive.db"
+
+  Server v2.0 otomatis membersihkan data:
+    - Posisi > 90 hari → dihapus otomatis (tiap 6 jam)
+    - Alert sudah acknowledged > 30 hari → dihapus otomatis
+    - Cek device offline → tiap 15 menit
+
+  Jika tetap ingin hapus manual:
+    Buka Node.js REPL:
+
+    const GPSDatabase = require('./database');
+    const db = new GPSDatabase('./trackdrive.db').open();
+
+    // Hapus data lebih dari 30 hari
+    const thirtyDaysAgo = Date.now() - 30*24*60*60*1000;
+    const deleted = db.deleteOldPositionsByDays(30);
+    console.log('Dihapus:', deleted, 'posisi lama');
+    db.close();
+
+H.3 — BACKUP DATABASE
+
+  Backup berkala (rekomendasi: tiap minggu):
+    copy "trackdrive.db" "trackdrive_backup_%date%.db"
+
+  Atau via API:
+    curl -H "X-API-Key: your-key" \
+      http://localhost:3000/api/export/1 > backup.json
+
+  Backup otomatis via Task Scheduler:
+    - Buat task baru di Task Scheduler
+    - Action: xcopy /Y "C:\...\trackdrive.db" "D:\backup\trackdrive_%date%.db"
+
+H.4 — UPDATE PROJECT
+
+  1. Backup database dulu (lihat H.3)
+  2. Stop server:
+     pm2 stop trackdrive
+  3. Update file project
+  4. Install dependencies baru (jika ada):
+     npm install
+  5. Restart server:
+     pm2 start trackdrive
+
+  ⚠️  Jika ada perubahan database schema, server akan
+      otomatis melakukan migrasi saat startup.
+
+============================================================
+[I] TROUBLESHOOTING
+============================================================
+
+MASALAH: FMB130 tidak terkoneksi
+  - Cek IP server benar (ipconfig)
+  - Cek port 5027 tidak diblokir firewall
+  - Cek FMB130 sudah di-set ke IP dan port yang benar
+  - Cek jaringan FMB130 punya koneksi internet
+  - Cek log server untuk error
+  - Jika menggunakan ALLOWED_IMEIS, pastikan IMEI terdaftar
+  - Cek apakah port sudah dipakai proses lain:
+    netstat -an | grep 5027
+
+MASALAH: FMB130 ditolak (log: IMEI ditolak)
+  - IMEI perangkat tidak ada di daftar ALLOWED_IMEIS
+  - Cek IMEI dengan SMS: "getimei"
+  - Tambahkan IMEI ke ALLOWED_IMEIS di .env
+  - Restart server
+
+MASALAH: API mengembalikan "Invalid or missing API key"
+  - Kirim header X-API-Key dengan benar
+  - Cek API_KEY di .env sama dengan yang dikirim
+  - Jika tidak butuh API key, kosongkan API_KEY di .env
+
+MASALAH: "Rate limit exceeded"
+  - Terlalu banyak request dalam waktu singkat
+  - Tunggu 1 menit, rate limit akan reset
+  - Untuk testing, gunakan IP yang berbeda atau tingkatkan
+    rateLimitApiMax di server.js
+
+MASALAH: "bcryptjs not installed"
+  - Jalankan: npm install bcryptjs
+  - Server memerlukan bcryptjs untuk autentikasi user
+
+MASALAH: Server crash terus
+  - Cek log error: pm2 logs trackdrive
+  - Pastikan tidak ada port conflict
+  - Pastikan database tidak corrupt
+  - Restart: pm2 restart trackdrive
+  - Cek versi Node.js: node --version (butuh 18+)
+
+MASALAH: API tidak bisa diakses
+  - Cek firewall port 3000 terbuka
+  - Cek server berjalan: pm2 status
+  - Test lokal dulu: curl http://localhost:3000/api/status
+  - Cek API_KEY jika diset
+  - Cek CORS_ORIGIN jika browser block
+
+MASALAH: Database locked
+  - Pastikan tidak ada proses lain yang akses database
+  - Restart server: pm2 restart trackdrive
+  - Cek tidak ada 2 instance server berjalan bersamaan
+
+MASALAH: Koneksi FMB130 putus-putus
+  - Cek sinyal GSM di lokasi FMB130
+  - Cek SIM card punya kuota internet
+  - Naikkan timeout di server.js (saat ini 5 menit)
+
+MASALAH: User tidak bisa login
+  - Cek username dan password benar
+  - Pastikan user sudah dibuat (lihat bagian [C])
+  - Cek log: [AUTH] User logged in / User not found
+  - Jika lupa password, buat ulang user:
+    node -e "const d=require('./database');const b=require('bcryptjs');const db=new d('./trackdrive.db').open();db.registerUser('admin',b.hashSync('newpassword',10),'admin');db.close();console.log('Done');"
+
+MASALAH: Session expired terus
+  - Session berlaku 24 jam (default)
+  - Jika mengganti SESSION_SECRET, semua session lama hangus
+  - Login ulang setelah SECRET diubah
+
+MASALAH: "Cannot find module 'bcryptjs'"
+  - Jalankan: npm install bcryptjs
+  - Pastikan tidak ada error saat npm install
+
+MASALAH: Server tidak auto-start
+  - PM2: pastikan pm2-startup install sudah dijalankan
+  - NSSM: cek service di Services.msc
+  - Task Scheduler: cek task di Task Scheduler
+
+============================================================
+   RINGKASAN CEPAT — LANGKAH MINIMAL (v2.0)
+============================================================
+
+  1.  cd "C:\Users\user\Documents\pribadi\project monitoring gps"
+  2.  npm install
+  3.  copy .env.example .env
+  4.  Edit .env: set API_KEY, ALLOWED_IMEIS, SESSION_SECRET
+  5.  node server.js (test sekali, lalu Ctrl+C)
+  6.  Buat admin: node -e "const d=require('./database');const b=require('bcryptjs');const db=new d('./trackdrive.db').open();db.registerUser('admin',b.hashSync('password',10),'admin');db.close();console.log('Admin created');"
+  7.  pm2 start server.js --name trackdrive
+  8.  pm2-startup install && pm2 save
+  9.  Buka firewall port 5027 (hanya IP FMB130)
+  10. Buka firewall port 3000 (jaringan lokal)
+  11. Set FMB130 ke IP server, port 5027
+  12. Buka browser: http://localhost:3000
+  13. Login di http://localhost:3000/admin
+  14. Selesai!
+
+============================================================
+   RINGKASAN PERUBAHAN v1.0 → v2.0
+============================================================
+
+  ✅  Autentikasi multi-user (login/logout, role admin/viewer)
+  ✅  API Key protection untuk semua endpoint
+  ✅  IMEI whitelist untuk koneksi TCP
+  ✅  Geofencing (lingkaran + polygon)
+  ✅  Sistem alert (speed, geofence, device offline)
+  ✅  Laporan harian & rentang tanggal
+  ✅  Export CSV
+  ✅  Server-side track management
+  ✅  Panel admin (admin.html)
+  ✅  Rate limiting (brute-force protection)
+  ✅  CORS protection
+  ✅  Session management (HttpOnly cookies)
+  ✅  Auto data cleanup (posisi > 90 hari, alert > 30 hari)
+  ✅  Offline device detection (tiap 15 menit)
+  ✅  Graceful shutdown
+  ✅  CRC32 validation untuk paket Teltonika
+  ✅  Pagination untuk endpoint positions
+  ✅  Environment variable based configuration (.env)
+  ✅  Dependencies: bcryptjs, cookie-parser
+
+============================================================

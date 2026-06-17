@@ -1,0 +1,26 @@
+{
+  "name": "trackdrive-gps",
+  "version": "1.0.0",
+  "description": "TrackDrive GPS v2.0 — Sistem monitoring GPS realtime untuk perusahaan rental (FMB130 Teltonika)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node test-simulator.js"
+  },
+  "keywords": [
+    "gps",
+    "tracking",
+    "teltonika",
+    "fmb130",
+    "fmb",
+    "codec8",
+    "vehicle-tracking"
+  ],
+  "author": "TrackDrive",
+  "license": "MIT",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^11.0.0"
+  }
+}

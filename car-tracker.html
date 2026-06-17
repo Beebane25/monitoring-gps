@@ -1,0 +1,2546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TrackDrive — GPS Rental Monitoring System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+:root {
+  --bg:#080c12; --panel:#0d1520; --border:#1a2a3a;
+  --accent:#00e5ff; --accent2:#ff6b35; --accent3:#39ff14;
+  --accent4:#a855f7; --accent5:#facc15;
+  --text:#c8dce8; --muted:#4a6070;
+  --glow:0 0 12px rgba(0,229,255,0.4); --glow3:0 0 10px rgba(57,255,20,0.4);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{
+  background:var(--bg);color:var(--text);font-family:'Exo 2',sans-serif;
+  height:100vh;overflow:hidden;
+  display:grid;
+  grid-template-rows:50px 1fr;
+  grid-template-columns:320px 1fr;
+  grid-template-areas:"header header" "sidebar map";
+}
+@media(max-width:768px){
+  body{grid-template-columns:1fr;grid-template-areas:"header" "map";}
+  aside{position:fixed;top:50px;left:0;bottom:0;width:320px;z-index:1500;transform:translateX(-100%);transition:transform .3s;}
+  aside.open{transform:translateX(0);}
+  .mobile-toggle{display:flex!important;}
+}
+.mobile-toggle{display:none;width:36px;height:36px;background:var(--panel);border:1px solid var(--border);border-radius:3px;color:var(--text);font-size:16px;cursor:pointer;align-items:center;justify-content:center;}
+/* ── HEADER ── */
+header{
+  grid-area:header;background:var(--panel);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:0 14px;gap:10px;
+  position:relative;overflow:hidden;
+}
+header::after{
+  content:'';position:absolute;bottom:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent);
+  animation:scanline 4s linear infinite;
+}
+@keyframes scanline{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.logo{
+  font-family:'Rajdhani',sans-serif;font-size:18px;font-weight:700;
+  letter-spacing:3px;color:var(--accent);text-shadow:var(--glow);
+  display:flex;align-items:center;gap:6px;white-space:nowrap;
+}
+.logo-hex{
+  width:24px;height:24px;background:var(--accent);
+  clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  display:flex;align-items:center;justify-content:center;
+  color:var(--bg);font-size:10px;font-weight:700;
+}
+.header-dev{display:flex;align-items:center;gap:6px;}
+.header-dev select{
+  background:rgba(0,229,255,0.06);border:1px solid rgba(0,229,255,0.2);
+  color:var(--accent);font-family:'Share Tech Mono',monospace;font-size:11px;
+  padding:4px 8px;border-radius:2px;letter-spacing:1px;max-width:200px;
+  cursor:pointer;
+}
+.header-dev select option{background:var(--panel);color:var(--text);}
+.header-right{margin-left:auto;display:flex;align-items:center;gap:10px;}
+.live-badge{
+  display:flex;align-items:center;gap:5px;
+  background:rgba(57,255,20,0.08);border:1px solid rgba(57,255,20,0.25);
+  padding:2px 8px;border-radius:2px;
+  font-family:'Share Tech Mono',monospace;font-size:10px;
+  color:var(--accent3);letter-spacing:2px;
+}
+.live-dot{width:5px;height:5px;border-radius:50%;background:var(--accent3);box-shadow:var(--glow3);animation:pulse 1.2s ease-in-out infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.clock{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--muted);}
+.gps-bar{
+  display:flex;align-items:center;gap:5px;
+  background:rgba(0,229,255,0.06);border:1px solid rgba(0,229,255,0.15);
+  padding:2px 8px;border-radius:2px;
+  font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--accent);letter-spacing:1px;
+}
+.rec-badge{
+  display:none;align-items:center;gap:5px;
+  background:rgba(255,60,60,0.12);border:1px solid rgba(255,60,60,0.4);
+  padding:2px 8px;border-radius:2px;
+  font-family:'Share Tech Mono',monospace;font-size:10px;
+  color:#ff3c3c;letter-spacing:2px;animation:recPulse 1s ease-in-out infinite;
+}
+.rec-badge.active{display:flex;}
+.rec-dot{width:6px;height:6px;border-radius:50%;background:#ff3c3c;box-shadow:0 0 8px rgba(255,60,60,0.6);}
+@keyframes recPulse{0%,100%{opacity:1}50%{opacity:.5}}
+/* Alert bell */
+.alert-bell{
+  position:relative;cursor:pointer;font-size:18px;
+  background:transparent;border:none;color:var(--text);padding:4px;
+  transition:color .2s;
+}
+.alert-bell:hover{color:var(--accent);}
+.alert-badge{
+  position:absolute;top:-2px;right:-4px;
+  background:#ff3c3c;color:#fff;font-size:9px;font-family:'Share Tech Mono',monospace;
+  min-width:16px;height:16px;border-radius:8px;display:flex;align-items:center;justify-content:center;
+  font-weight:700;
+}
+.alert-badge.hidden{display:none;}
+/* User info */
+.user-info{display:flex;align-items:center;gap:8px;}
+.user-name{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--text);}
+.user-role{
+  font-family:'Rajdhani',sans-serif;font-size:9px;letter-spacing:2px;
+  padding:1px 6px;border-radius:2px;
+  background:rgba(168,85,247,0.15);border:1px solid rgba(168,85,247,0.3);
+  color:var(--accent4);text-transform:uppercase;
+}
+.logout-btn{
+  background:transparent;border:1px solid var(--border);color:var(--muted);
+  font-family:'Rajdhani',sans-serif;font-size:10px;letter-spacing:1px;
+  padding:3px 10px;border-radius:2px;cursor:pointer;transition:all .2s;
+}
+.logout-btn:hover{border-color:#ff3c3c;color:#ff3c3c;}
+/* ── SIDEBAR ── */
+aside{
+  grid-area:sidebar;background:var(--panel);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.sidebar-tabs{
+  display:flex;border-bottom:1px solid var(--border);flex-shrink:0;
+}
+.sidebar-tab{
+  flex:1;padding:10px 4px;text-align:center;font-family:'Rajdhani',sans-serif;
+  font-size:10px;letter-spacing:2px;color:var(--muted);cursor:pointer;
+  border-bottom:2px solid transparent;transition:all .2s;text-transform:uppercase;
+  background:transparent;border-top:none;border-left:none;border-right:none;
+}
+.sidebar-tab:hover{color:var(--text);}
+.sidebar-tab.active{color:var(--accent);border-bottom-color:var(--accent);background:rgba(0,229,255,0.04);}
+.sidebar-panel{display:none;flex:1;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.sidebar-panel.active{display:flex;flex-direction:column;}
+.sb-section{border-bottom:1px solid var(--border);padding:12px;}
+.sb-label{font-family:'Rajdhani',sans-serif;font-size:9px;letter-spacing:3px;color:var(--muted);text-transform:uppercase;margin-bottom:8px;}
+.mode-btns{display:flex;gap:6px;}
+.mode-btn{
+  flex:1;padding:7px;border-radius:3px;border:1px solid var(--border);
+  background:transparent;color:var(--muted);font-family:'Rajdhani',sans-serif;
+  font-size:11px;letter-spacing:2px;cursor:pointer;transition:all .2s;
+}
+.mode-btn.active{border-color:var(--accent);color:var(--accent);background:rgba(0,229,255,0.08);box-shadow:var(--glow);}
+/* GPS card */
+.gps-card{background:rgba(0,229,255,0.04);border:1px solid rgba(0,229,255,0.15);border-radius:4px;padding:10px;}
+.gps-coords{font-family:'Share Tech Mono',monospace;font-size:11px;line-height:1.9;}
+.gps-row{display:flex;justify-content:space-between;}
+.gps-key{color:var(--muted);font-size:9px;letter-spacing:1px;}
+.gps-val{color:var(--accent);}
+.accuracy-bar-wrap{margin-top:6px;}
+.accuracy-label{font-size:9px;color:var(--muted);letter-spacing:1px;margin-bottom:3px;}
+.accuracy-bar{height:3px;background:var(--border);border-radius:2px;overflow:hidden;}
+.accuracy-fill{height:100%;border-radius:2px;transition:width .5s,background .5s;}
+/* Stats */
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.stat-box{background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:4px;padding:8px;text-align:center;}
+.stat-val{font-family:'Rajdhani',sans-serif;font-size:20px;font-weight:700;color:var(--accent);text-shadow:var(--glow);line-height:1;}
+.stat-label{font-size:8px;color:var(--muted);letter-spacing:1px;margin-top:2px;}
+/* Record buttons */
+.rec-btns{display:flex;gap:6px;margin-top:6px;}
+.rec-btn{
+  flex:1;padding:7px 4px;border-radius:3px;border:1px solid var(--border);
+  background:transparent;color:var(--muted);font-family:'Rajdhani',sans-serif;
+  font-size:10px;letter-spacing:1px;cursor:pointer;transition:all .2s;
+  display:flex;align-items:center;justify-content:center;gap:3px;
+}
+.rec-btn:hover{border-color:var(--accent);color:var(--accent);}
+.rec-btn.recording{border-color:#ff3c3c;color:#ff3c3c;background:rgba(255,60,60,0.08);}
+.rec-btn.save-btn{border-color:var(--accent3);color:var(--accent3);}
+.rec-btn.save-btn:hover{background:rgba(57,255,20,0.08);}
+/* Device list */
+.device-list{flex:1;overflow-y:auto;padding:8px;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.device-item{
+  background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:4px;
+  padding:10px;margin-bottom:6px;cursor:pointer;transition:all .2s;
+}
+.device-item:hover{border-color:var(--accent);background:rgba(0,229,255,0.04);}
+.device-item.selected{border-color:var(--accent);background:rgba(0,229,255,0.06);box-shadow:var(--glow);}
+.device-name{font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:600;color:var(--accent);letter-spacing:1px;}
+.device-plate{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--accent5);margin-top:2px;}
+.device-meta{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);margin-top:4px;line-height:1.7;}
+.device-meta span{margin-right:8px;}
+.device-status{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;}
+.device-status.online{background:var(--accent3);box-shadow:0 0 6px rgba(57,255,20,0.5);}
+.device-status.offline{background:#ff3c3c;}
+/* History section */
+.history-section{padding:10px;border-bottom:1px solid var(--border);}
+.history-label{font-family:'Rajdhani',sans-serif;font-size:9px;letter-spacing:3px;color:var(--muted);text-transform:uppercase;margin-bottom:6px;}
+.history-inputs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+.history-inputs input[type=date]{
+  background:rgba(0,229,255,0.06);border:1px solid rgba(0,229,255,0.2);
+  color:var(--accent);font-family:'Share Tech Mono',monospace;font-size:10px;
+  padding:4px 6px;border-radius:2px;flex:1;min-width:0;
+}
+.history-inputs input[type=date]::-webkit-calendar-picker-indicator{filter:invert(0.7);}
+.history-btn{
+  padding:5px 10px;border-radius:2px;border:1px solid var(--accent);
+  background:rgba(0,229,255,0.08);color:var(--accent);font-family:'Rajdhani',sans-serif;
+  font-size:10px;letter-spacing:1px;cursor:pointer;transition:all .2s;white-space:nowrap;
+}
+.history-btn:hover{background:rgba(0,229,255,0.15);}
+/* Reports */
+.report-form{padding:10px;}
+.report-row{display:flex;gap:6px;margin-bottom:8px;align-items:center;}
+.report-row label{font-size:9px;color:var(--muted);letter-spacing:1px;min-width:40px;}
+.report-row select,.report-row input{
+  flex:1;background:rgba(0,229,255,0.06);border:1px solid rgba(0,229,255,0.2);
+  color:var(--accent);font-family:'Share Tech Mono',monospace;font-size:10px;
+  padding:5px 6px;border-radius:2px;
+}
+.report-row select option{background:var(--panel);color:var(--text);}
+.report-row input[type=date]::-webkit-calendar-picker-indicator{filter:invert(0.7);}
+.report-btn{
+  width:100%;padding:8px;border-radius:3px;border:1px solid var(--accent);
+  background:rgba(0,229,255,0.08);color:var(--accent);font-family:'Rajdhani',sans-serif;
+  font-size:12px;letter-spacing:2px;cursor:pointer;transition:all .2s;
+}
+.report-btn:hover{background:rgba(0,229,255,0.15);}
+.report-results{padding:10px;flex:1;overflow-y:auto;}
+.report-card{
+  background:rgba(0,229,255,0.04);border:1px solid rgba(0,229,255,0.15);border-radius:4px;
+  padding:12px;margin-bottom:8px;
+}
+.report-card-title{font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:600;color:var(--accent);letter-spacing:1px;margin-bottom:8px;}
+.report-card-row{display:flex;justify-content:space-between;margin:3px 0;font-size:11px;}
+.report-card-key{color:var(--muted);font-size:9px;letter-spacing:1px;}
+.report-card-val{font-family:'Share Tech Mono',monospace;color:var(--text);}
+.report-table{width:100%;border-collapse:collapse;margin-top:8px;}
+.report-table th{font-family:'Rajdhani',sans-serif;font-size:9px;letter-spacing:2px;color:var(--muted);text-align:left;padding:4px 6px;border-bottom:1px solid var(--border);}
+.report-table td{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text);padding:4px 6px;border-bottom:1px solid rgba(26,42,58,0.5);}
+.csv-btn{
+  margin-top:6px;padding:5px 10px;border-radius:2px;border:1px solid var(--accent5);
+  background:rgba(250,204,21,0.08);color:var(--accent5);font-family:'Rajdhani',sans-serif;
+  font-size:10px;letter-spacing:1px;cursor:pointer;transition:all .2s;width:100%;
+}
+.csv-btn:hover{background:rgba(250,204,21,0.15);}
+/* Alerts panel */
+.alerts-list{flex:1;overflow-y:auto;padding:8px;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.alert-item{
+  background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:4px;
+  padding:10px;margin-bottom:6px;transition:all .2s;cursor:pointer;
+}
+.alert-item:hover{border-color:var(--accent2);background:rgba(255,107,53,0.04);}
+.alert-item.acknowledged{opacity:0.5;}
+.alert-header{display:flex;align-items:center;gap:6px;margin-bottom:4px;}
+.alert-icon{font-size:14px;}
+.alert-type{font-family:'Rajdhani',sans-serif;font-size:11px;font-weight:600;letter-spacing:1px;}
+.alert-type.speed{color:#ff3c3c;}
+.alert-type.ignition{color:var(--accent5);}
+.alert-type.battery{color:var(--accent2);}
+.alert-type.offline{color:var(--muted);}
+.alert-type.geofence{color:var(--accent4);}
+.alert-type.panic{color:#ff3c3c;}
+.alert-message{font-size:10px;color:var(--text);margin-bottom:4px;}
+.alert-time{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);}
+.alert-ack-btn{
+  margin-top:6px;padding:3px 8px;border-radius:2px;border:1px solid var(--accent3);
+  background:rgba(57,255,20,0.08);color:var(--accent3);font-family:'Rajdhani',sans-serif;
+  font-size:9px;letter-spacing:1px;cursor:pointer;transition:all .2s;
+}
+.alert-ack-btn:hover{background:rgba(57,255,20,0.15);}
+/* Track list */
+.track-list{flex:1;overflow-y:auto;padding:8px;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.track-item{
+  background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:4px;
+  padding:10px;margin-bottom:6px;cursor:pointer;transition:all .2s;
+}
+.track-item:hover{border-color:var(--accent);background:rgba(0,229,255,0.04);}
+.track-item.active{border-color:var(--accent);background:rgba(0,229,255,0.06);box-shadow:var(--glow);}
+.track-name{font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:600;color:var(--accent);letter-spacing:1px;}
+.track-meta{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);margin-top:3px;line-height:1.7;}
+.track-actions{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap;}
+.track-act-btn{
+  padding:3px 6px;border-radius:2px;border:1px solid var(--border);
+  background:transparent;color:var(--muted);font-size:9px;font-family:'Rajdhani',sans-serif;
+  letter-spacing:1px;cursor:pointer;transition:all .2s;
+}
+.track-act-btn:hover{border-color:var(--accent);color:var(--accent);}
+.track-act-btn.danger:hover{border-color:#ff3c3c;color:#ff3c3c;}
+.track-header-actions{display:flex;gap:4px;margin-bottom:8px;padding:8px;}
+/* Event log */
+.event-log-section{flex:1;overflow-y:auto;padding:8px;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.log-entry{display:flex;gap:6px;margin-bottom:6px;font-size:10px;animation:fadeIn .3s ease;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+.log-ts{font-family:'Share Tech Mono',monospace;color:var(--muted);white-space:nowrap;padding-top:1px;}
+.log-msg{color:var(--text);line-height:1.4;}
+.log-msg strong{color:var(--accent);}
+.warn{color:var(--accent2);}
+.ok{color:var(--accent3);}
+.empty-msg{text-align:center;color:var(--muted);font-size:11px;padding:16px 8px;line-height:1.8;}
+/* ── MAP ── */
+#map{grid-area:map;z-index:0;}
+.leaflet-container{background:#0d1520;}
+.leaflet-popup-content-wrapper{background:var(--panel)!important;border:1px solid var(--border)!important;border-radius:4px!important;box-shadow:0 4px 24px rgba(0,0,0,.7)!important;color:var(--text)!important;font-family:'Exo 2',sans-serif!important;}
+.leaflet-popup-tip{background:var(--panel)!important;}
+.popup-title{font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:700;color:var(--accent);letter-spacing:1px;margin-bottom:4px;}
+.popup-row{display:flex;justify-content:space-between;gap:12px;margin:2px 0;}
+.popup-key{color:var(--muted);font-size:9px;letter-spacing:1px;}
+.popup-val{font-family:'Share Tech Mono',monospace;font-size:10px;}
+/* Map controls */
+.map-ctrls{position:absolute;top:12px;right:12px;z-index:500;display:flex;flex-direction:column;gap:5px;}
+.ctrl-btn{width:34px;height:34px;background:rgba(13,21,32,0.92);border:1px solid var(--border);border-radius:3px;color:var(--text);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s;backdrop-filter:blur(8px);}
+.ctrl-btn:hover{border-color:var(--accent);color:var(--accent);}
+.ctrl-btn.active{border-color:var(--accent);color:var(--accent);background:rgba(0,229,255,0.1);}
+.map-hud{position:absolute;bottom:60px;right:12px;z-index:500;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none;}
+.hud-box{background:rgba(13,21,32,0.88);border:1px solid var(--border);padding:4px 10px;border-radius:3px;font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:1px;backdrop-filter:blur(8px);}
+.hud-box span{color:var(--accent);}
+/* Replay bar */
+.replay-bar{
+  display:none;position:absolute;bottom:14px;left:50%;transform:translateX(-50%);
+  z-index:500;background:rgba(13,21,32,0.92);border:1px solid var(--border);
+  border-radius:6px;padding:8px 14px;backdrop-filter:blur(10px);
+  align-items:center;gap:10px;
+}
+.replay-bar.active{display:flex;}
+.replay-bar input[type=range]{width:180px;accent-color:var(--accent);}
+.replay-bar button{
+  background:transparent;border:1px solid var(--border);color:var(--text);
+  padding:3px 8px;border-radius:3px;cursor:pointer;font-size:12px;transition:all .2s;
+}
+.replay-bar button:hover{border-color:var(--accent);color:var(--accent);}
+.replay-info{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:1px;}
+/* Recording stats overlay */
+.rec-stats-overlay{
+  display:none;position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:500;
+  background:rgba(13,21,32,0.92);border:1px solid rgba(255,60,60,0.3);
+  border-radius:6px;padding:8px 16px;backdrop-filter:blur(10px);
+  align-items:center;gap:12px;font-family:'Share Tech Mono',monospace;font-size:10px;
+}
+.rec-stats-overlay.active{display:flex;}
+.rec-stats-overlay .label{color:var(--muted);letter-spacing:1px;}
+.rec-stats-overlay .val{color:#ff3c3c;}
+/* Auth overlay */
+.auth-overlay{
+  position:fixed;inset:0;z-index:9999;background:rgba(8,12,18,0.97);
+  backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;
+}
+.auth-overlay.hidden{display:none;}
+.auth-box{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:36px 40px;max-width:400px;width:90%;}
+.auth-icon{font-size:40px;text-align:center;margin-bottom:12px;}
+.auth-title{font-family:'Rajdhani',sans-serif;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:2px;text-align:center;margin-bottom:6px;}
+.auth-desc{font-size:12px;color:var(--muted);text-align:center;margin-bottom:20px;}
+.auth-field{margin-bottom:12px;}
+.auth-field label{display:block;font-family:'Rajdhani',sans-serif;font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:4px;}
+.auth-field input{
+  width:100%;padding:10px 12px;border-radius:3px;border:1px solid var(--border);
+  background:rgba(0,229,255,0.04);color:var(--text);font-family:'Share Tech Mono',monospace;
+  font-size:13px;transition:border-color .2s;outline:none;
+}
+.auth-field input:focus{border-color:var(--accent);}
+.auth-error{color:#ff3c3c;font-size:11px;margin-bottom:10px;text-align:center;display:none;}
+.auth-submit{
+  width:100%;padding:10px;border-radius:3px;border:none;
+  background:var(--accent);color:var(--bg);font-family:'Rajdhani',sans-serif;
+  font-size:14px;font-weight:700;letter-spacing:2px;cursor:pointer;transition:opacity .2s;
+}
+.auth-submit:hover{opacity:.85;}
+.auth-submit:disabled{opacity:.5;cursor:not-allowed;}
+/* GPS overlay */
+.gps-overlay{
+  position:fixed;inset:0;z-index:2000;background:rgba(8,12,18,0.96);
+  backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;
+}
+.gps-overlay.hidden{display:none;}
+.gps-box{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:36px 40px;max-width:440px;text-align:center;}
+.gps-overlay-icon{font-size:48px;margin-bottom:16px;}
+.gps-overlay-title{font-family:'Rajdhani',sans-serif;font-size:22px;font-weight:700;color:var(--accent);letter-spacing:2px;margin-bottom:8px;}
+.gps-overlay-desc{font-size:13px;color:var(--muted);line-height:1.8;margin-bottom:24px;}
+.gps-overlay-btns{display:flex;gap:10px;justify-content:center;}
+.btn-primary{background:var(--accent);color:var(--bg);border:none;font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:700;letter-spacing:2px;padding:10px 24px;border-radius:3px;cursor:pointer;transition:opacity .2s;}
+.btn-primary:hover{opacity:.85;}
+.btn-secondary{background:transparent;color:var(--muted);border:1px solid var(--border);font-family:'Rajdhani',sans-serif;font-size:14px;letter-spacing:2px;padding:10px 20px;border-radius:3px;cursor:pointer;transition:all .2s;}
+.btn-secondary:hover{color:var(--text);border-color:var(--muted);}
+/* Save track overlay */
+.save-overlay{
+  position:fixed;inset:0;z-index:3000;background:rgba(8,12,18,0.96);
+  backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;
+}
+.save-overlay.hidden{display:none;}
+.save-box{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:28px 32px;max-width:380px;width:90%;}
+.save-box input{
+  width:100%;padding:10px 12px;border-radius:3px;border:1px solid var(--border);
+  background:rgba(0,229,255,0.04);color:var(--text);font-family:'Share Tech Mono',monospace;
+  font-size:13px;margin-bottom:12px;outline:none;
+}
+.save-box input:focus{border-color:var(--accent);}
+.save-box .btns{display:flex;gap:8px;}
+.import-input{display:none;}
+/* Geofence toggle */
+.geo-toggle{
+  display:flex;align-items:center;gap:6px;padding:6px 10px;
+  background:rgba(168,85,247,0.06);border:1px solid rgba(168,85,247,0.2);
+  border-radius:3px;margin-top:6px;
+}
+.geo-toggle label{font-family:'Rajdhani',sans-serif;font-size:10px;letter-spacing:1px;color:var(--muted);cursor:pointer;}
+.geo-toggle input[type=checkbox]{accent-color:var(--accent4);}
+/* Alert panel overlay */
+.alerts-panel-overlay{
+  position:fixed;top:50px;right:14px;width:340px;max-height:calc(100vh - 70px);
+  background:var(--panel);border:1px solid var(--border);border-radius:6px;
+  z-index:1500;display:none;flex-direction:column;overflow:hidden;
+  box-shadow:0 8px 32px rgba(0,0,0,0.6);
+}
+.alerts-panel-overlay.open{display:flex;}
+.alerts-panel-header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:10px 14px;border-bottom:1px solid var(--border);
+}
+.alerts-panel-header span{font-family:'Rajdhani',sans-serif;font-size:12px;letter-spacing:2px;color:var(--accent);font-weight:700;}
+.alerts-panel-close{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:16px;padding:2px 6px;}
+.alerts-panel-close:hover{color:var(--text);}
+.alerts-panel-list{flex:1;overflow-y:auto;padding:8px;max-height:400px;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+</style>
+</head>
+<body>
+
+<!-- AUTH OVERLAY -->
+<div class="auth-overlay" id="authOverlay">
+  <div class="auth-box">
+    <div class="auth-icon">🔐</div>
+    <div class="auth-title">TRACKDRIVE</div>
+    <div class="auth-desc">Sign in to access the monitoring dashboard</div>
+    <div class="auth-error" id="authError"></div>
+    <div class="auth-field">
+      <label>Username</label>
+      <input type="text" id="authUser" placeholder="admin" autocomplete="username">
+    </div>
+    <div class="auth-field">
+      <label>Password</label>
+      <input type="password" id="authPass" placeholder="••••••" autocomplete="current-password">
+    </div>
+    <button class="auth-submit" id="authSubmit">SIGN IN</button>
+  </div>
+</div>
+
+<!-- GPS OVERLAY -->
+<div class="gps-overlay hidden" id="gpsOverlay">
+  <div class="gps-box">
+    <div class="gps-overlay-icon">📡</div>
+    <div class="gps-overlay-title">GPS ACCESS</div>
+    <div class="gps-overlay-desc">
+      TrackDrive needs location permission to track positions in real-time.<br><br>
+      Click <strong style="color:var(--accent)">ACTIVATE GPS</strong> then allow location access in the browser popup.<br><br>
+      <span style="color:var(--accent2);font-size:11px;">
+        ⚠ Laptops without GPS chip use WiFi Positioning (accuracy ~20–150m).<br>
+        Make sure Location Services is enabled in OS Settings.
+      </span>
+    </div>
+    <div class="gps-overlay-btns">
+      <button class="btn-primary" id="btnStartGPS">ACTIVATE GPS</button>
+      <button class="btn-secondary" id="btnStartSim">SIMULATION ONLY</button>
+    </div>
+  </div>
+</div>
+
+<!-- SAVE TRACK OVERLAY -->
+<div class="save-overlay hidden" id="saveOverlay">
+  <div class="save-box">
+    <div style="font-family:'Rajdhani',sans-serif;font-size:16px;font-weight:700;color:var(--accent);letter-spacing:2px;margin-bottom:12px;">💾 SAVE TRACK</div>
+    <input type="text" id="saveTrackName" placeholder="Track name...">
+    <div class="btns">
+      <button class="btn-primary" id="btnSaveConfirm" style="flex:1">SAVE</button>
+      <button class="btn-secondary" id="btnSaveCancel" style="flex:1">CANCEL</button>
+    </div>
+  </div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <button class="mobile-toggle" id="mobileToggle">☰</button>
+  <div class="logo"><div class="logo-hex">▲</div>TRACKDRIVE</div>
+  <div class="header-dev">
+    <select id="deviceSelector">
+      <option value="">-- Select Device --</option>
+    </select>
+  </div>
+  <div class="header-right">
+    <div class="gps-bar"><span>📡</span><span id="gpsBarText">WAITING GPS...</span></div>
+    <div class="rec-badge" id="recBadge"><div class="rec-dot"></div>REC</div>
+    <button class="alert-bell" id="alertBell" title="Alerts">🔔<span class="alert-badge hidden" id="alertBadge">0</span></button>
+    <div class="live-badge"><div class="live-dot"></div>LIVE</div>
+    <div class="user-info" id="userInfo" style="display:none">
+      <span class="user-name" id="dispUserName"></span>
+      <span class="user-role" id="dispUserRole"></span>
+    </div>
+    <button class="logout-btn" id="btnLogout" style="display:none">LOGOUT</button>
+    <div class="clock" id="clock">--:--</div>
+  </div>
+</header>
+
+<!-- SIDEBAR -->
+<aside id="sidebar">
+  <div class="sidebar-tabs">
+    <button class="sidebar-tab active" data-tab="devices">📡 Devices</button>
+    <button class="sidebar-tab" data-tab="reports">📊 Reports</button>
+    <button class="sidebar-tab" data-tab="alertsTab">⚠ Alerts</button>
+    <button class="sidebar-tab" data-tab="tracks">💾 Tracks</button>
+  </div>
+
+  <!-- DEVICES TAB -->
+  <div class="sidebar-panel active" id="tabDevices">
+    <div class="sb-section">
+      <div class="sb-label">Tracking Mode</div>
+      <div class="mode-btns">
+        <button class="mode-btn active" id="modeGPS">📡 GPS</button>
+        <button class="mode-btn" id="modeSim">🔄 SIM</button>
+        <button class="mode-btn" id="modeFMB">🚗 FMB130</button>
+      </div>
+    </div>
+    <div class="sb-section">
+      <div class="sb-label">Your GPS Data</div>
+      <div class="gps-card">
+        <div class="gps-coords">
+          <div class="gps-row"><span class="gps-key">LATITUDE</span><span class="gps-val" id="dispLat">--</span></div>
+          <div class="gps-row"><span class="gps-key">LONGITUDE</span><span class="gps-val" id="dispLng">--</span></div>
+          <div class="gps-row"><span class="gps-key">SPEED</span><span class="gps-val" id="dispSpeed">-- km/h</span></div>
+          <div class="gps-row"><span class="gps-key">HEADING</span><span class="gps-val" id="dispHeading">--°</span></div>
+          <div class="gps-row"><span class="gps-key">ALTITUDE</span><span class="gps-val" id="dispAlt">-- m</span></div>
+        </div>
+        <div class="accuracy-bar-wrap">
+          <div class="accuracy-label">ACCURACY: <span id="dispAcc">--</span> meter</div>
+          <div class="accuracy-bar"><div class="accuracy-fill" id="accFill" style="width:0%;background:var(--accent3)"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="sb-section">
+      <div class="sb-label">Trip Statistics</div>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-val" id="statDist">0</div><div class="stat-label">DIST (m)</div></div>
+        <div class="stat-box"><div class="stat-val" id="statMaxSpd">0</div><div class="stat-label">MAX KM/H</div></div>
+        <div class="stat-box"><div class="stat-val" id="statPoints">0</div><div class="stat-label">GPS POINTS</div></div>
+        <div class="stat-box"><div class="stat-val" id="statAvgSpd">0</div><div class="stat-label">AVG KM/H</div></div>
+      </div>
+      <div class="rec-btns">
+        <button class="rec-btn" id="btnRecord">⏺ RECORD</button>
+        <button class="rec-btn save-btn" id="btnSave" style="display:none">💾 SAVE</button>
+      </div>
+    </div>
+    <!-- History route section (FMB130) -->
+    <div class="history-section" id="historySection" style="display:none">
+      <div class="history-label">History Route</div>
+      <div class="history-inputs">
+        <input type="date" id="historyDate">
+        <button class="history-btn" id="btnLoadHistory">LOAD</button>
+      </div>
+    </div>
+    <!-- Geofence toggle -->
+    <div class="sb-section" style="border-bottom:none;">
+      <div class="geo-toggle">
+        <input type="checkbox" id="geoToggle" checked>
+        <label for="geoToggle">Show Geofences</label>
+      </div>
+    </div>
+    <div class="sb-label" style="padding:8px 12px 0;">Registered Devices</div>
+    <div class="device-list" id="deviceList">
+      <div class="empty-msg">No devices found.</div>
+    </div>
+  </div>
+
+  <!-- REPORTS TAB -->
+  <div class="sidebar-panel" id="tabReports">
+    <div class="report-form">
+      <div class="sb-label">Daily Report</div>
+      <div class="report-row">
+        <label>Device</label>
+        <select id="reportDevice"><option value="">-- Select --</option></select>
+      </div>
+      <div class="report-row">
+        <label>Date</label>
+        <input type="date" id="reportDate">
+      </div>
+      <button class="report-btn" id="btnGetReport">GET DAILY REPORT</button>
+      <div id="reportResult" style="margin-top:10px;"></div>
+    </div>
+    <div class="report-form" style="border-top:1px solid var(--border);">
+      <div class="sb-label">Range Report</div>
+      <div class="report-row">
+        <label>From</label>
+        <input type="date" id="rangeFrom">
+      </div>
+      <div class="report-row">
+        <label>To</label>
+        <input type="date" id="rangeTo">
+      </div>
+      <button class="report-btn" id="btnGetRange">GET RANGE REPORT</button>
+      <button class="csv-btn" id="btnExportCSV" style="display:none">📥 EXPORT CSV</button>
+      <div id="rangeResult" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <!-- ALERTS TAB -->
+  <div class="sidebar-panel" id="tabAlertsTab">
+    <div class="sb-label" style="padding:10px 12px;">Active Alerts</div>
+    <div class="alerts-list" id="alertsList">
+      <div class="empty-msg">No alerts.</div>
+    </div>
+  </div>
+
+  <!-- TRACKS TAB -->
+  <div class="sidebar-panel" id="tabTracks">
+    <div class="track-header-actions">
+      <button class="track-act-btn" id="btnImportGPX">📥 Import</button>
+      <button class="track-act-btn" id="btnExportAll">📤 Export All</button>
+      <input type="file" id="fileGPX" accept=".gpx,.json" class="import-input">
+    </div>
+    <div class="track-list" id="trackList">
+      <div class="empty-msg">No saved tracks yet.<br>Click ⏺ RECORD to start tracking.</div>
+    </div>
+  </div>
+
+  <!-- EVENT LOG (always below tabs) -->
+  <div class="sb-section" style="border-bottom:none;padding-top:0;">
+    <div class="sb-label">Activity Log</div>
+  </div>
+  <div class="event-log-section" id="eventLog"></div>
+</aside>
+
+<!-- MAP -->
+<div id="map"></div>
+
+<!-- Map controls -->
+<div class="map-ctrls">
+  <button class="ctrl-btn active" id="btnFollow" title="Follow position">⊙</button>
+  <button class="ctrl-btn active" id="btnTrail" title="Trail">〰</button>
+  <button class="ctrl-btn" id="btnClear" title="Reset trail">✕</button>
+</div>
+
+<!-- Map HUD -->
+<div class="map-hud">
+  <div class="hud-box">LAT <span id="hudLat">-</span> &nbsp; LNG <span id="hudLng">-</span></div>
+  <div class="hud-box">UPDATE <span id="hudUpdate">-</span></div>
+</div>
+
+<!-- Recording stats overlay -->
+<div class="rec-stats-overlay" id="recStatsOverlay">
+  <span class="label">🔴 REC</span>
+  <span class="val" id="recStatsPts">0 pts</span>
+  <span class="val" id="recStatsDist">0 m</span>
+  <span class="val" id="recStatsDur">00:00</span>
+</div>
+
+<!-- Replay bar -->
+<div class="replay-bar" id="replayBar">
+  <button id="btnReplayPlay" title="Play/Pause">▶</button>
+  <input type="range" id="replaySlider" min="0" max="0" value="0">
+  <span class="replay-info" id="replayInfo">0 / 0</span>
+  <button id="btnReplayStop" title="Stop replay">✕</button>
+  <span class="replay-info" id="replaySpeed">1x</span>
+  <button id="btnReplaySpeed" title="Change speed">⚡</button>
+</div>
+
+<!-- Alerts panel overlay -->
+<div class="alerts-panel-overlay" id="alertsPanel">
+  <div class="alerts-panel-header">
+    <span>⚠ ALERTS</span>
+    <button class="alerts-panel-close" id="alertsPanelClose">✕</button>
+  </div>
+  <div class="alerts-panel-list" id="alertsPanelList">
+    <div class="empty-msg">No unread alerts.</div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════════
+// TRACKDRIVE — GPS Rental Monitoring System
+// ═══════════════════════════════════════════════════════════════
+
+// ── GLOBALS ──────────────────────────────────────────────────
+var map, marker, accCircle, trailLine, breadcrumbGroup, replayMarker, replayTrailLine;
+var startMarker, endMarker;
+var followMode = true, showTrail = true;
+var currentMode = 'gps';
+var watchId = null, simInterval = null;
+var trail = [], totalDist = 0, maxSpeed = 0, speedSamples = [];
+var lastUpdate = null, lastPos = null;
+var simHeading = 45, simSpeed = 40;
+
+// Recording state
+var isRecording = false;
+var recordedPoints = [];
+var recStartTime = null;
+
+// Replay state
+var isReplaying = false;
+var replayTrack = null;
+var replayIndex = 0;
+var replayInterval = null;
+var replaySpeedIdx = 0;
+var replaySpeeds = [1, 2, 5, 10, 20];
+
+// Auth
+var currentUser = null;
+
+// Multi-vehicle
+var devices = {};
+var selectedDeviceId = null;
+var deviceMarkers = {};
+var devicePollInterval = null;
+var selectedDeviceMarker = null;
+var selectedDeviceLabel = null;
+
+// History
+var historyLayer = null;
+var historyBreadcrumbGroup = null;
+
+// Geofences
+var geofenceLayers = [];
+var geofenceVisible = true;
+var geofencePollInterval = null;
+
+// Alerts
+var alertsPollInterval = null;
+var alertsPanelOpen = false;
+
+// Reports
+var lastReportDeviceId = '';
+var lastRangeFrom = '';
+var lastRangeTo = '';
+
+// FMB130
+var fmbPollInterval = null;
+
+// Device colors for markers
+var deviceColors = ['#00e5ff','#ff6b35','#39ff14','#a855f7','#facc15','#ff3c3c','#00ff88','#ff88cc','#88aaff','#ffaa00'];
+
+var me = { lat:-1.0789, lng:104.0169, speed:0, heading:0, alt:0, accuracy:999 };
+
+// ── AUTHENTICATION ───────────────────────────────────────────
+function checkAuth() {
+  fetch('/api/auth/me', { credentials: 'include' })
+    .then(function(r) {
+      if (r.status === 401) { showAuthOverlay(); return null; }
+      return r.json();
+    })
+    .then(function(data) {
+      if (data && data.success && data.data) {
+        currentUser = data.data;
+        hideAuthOverlay();
+        onAuthenticated();
+      }
+    })
+    .catch(function() { showAuthOverlay(); });
+}
+
+function showAuthOverlay() {
+  document.getElementById('authOverlay').classList.remove('hidden');
+  document.getElementById('authUser').focus();
+}
+
+function hideAuthOverlay() {
+  document.getElementById('authOverlay').classList.add('hidden');
+}
+
+function doLogin() {
+  var username = document.getElementById('authUser').value.trim();
+  var password = document.getElementById('authPass').value;
+  var errEl = document.getElementById('authError');
+  var btn = document.getElementById('authSubmit');
+
+  if (!username || !password) {
+    errEl.textContent = 'Please enter username and password.';
+    errEl.style.display = 'block';
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'SIGNING IN...';
+  errEl.style.display = 'none';
+
+  fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ username: username, password: password })
+  })
+  .then(function(r) { return r.json(); })
+  .then(function(data) {
+    btn.disabled = false;
+    btn.textContent = 'SIGN IN';
+    if (data.success && data.data && data.data.user) {
+      currentUser = data.data.user;
+      hideAuthOverlay();
+      onAuthenticated();
+    } else {
+      errEl.textContent = data.error || 'Invalid username or password.';
+      errEl.style.display = 'block';
+    }
+  })
+  .catch(function(err) {
+    btn.disabled = false;
+    btn.textContent = 'SIGN IN';
+    errEl.textContent = 'Connection error. Please try again.';
+    errEl.style.display = 'block';
+  });
+}
+
+function doLogout() {
+  fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
+    .then(function() {
+      currentUser = null;
+      stopAllPolling();
+      document.getElementById('userInfo').style.display = 'none';
+      document.getElementById('btnLogout').style.display = 'none';
+      showAuthOverlay();
+    })
+    .catch(function() {
+      showAuthOverlay();
+    });
+}
+
+function onAuthenticated() {
+  // Show user info
+  var userInfo = document.getElementById('userInfo');
+  userInfo.style.display = 'flex';
+  document.getElementById('dispUserName').textContent = currentUser.username;
+  document.getElementById('dispUserRole').textContent = currentUser.role || 'user';
+  document.getElementById('btnLogout').style.display = '';
+
+  // Load devices
+  loadAllDevices();
+  startDevicePolling();
+
+  // Load geofences
+  loadGeofences();
+
+  // Load alerts
+  loadAlerts();
+  startAlertsPolling();
+
+  // Load saved tracks
+  loadServerTracks();
+
+  // Populate report device selectors
+  updateReportDeviceSelectors();
+
+  // Show GPS overlay
+  document.getElementById('gpsOverlay').classList.remove('hidden');
+
+  addLog('Authenticated as <strong>' + escHtml(currentUser.username) + '</strong> (' + escHtml(currentUser.role || 'user') + ')');
+}
+
+function stopAllPolling() {
+  if (devicePollInterval) { clearInterval(devicePollInterval); devicePollInterval = null; }
+  if (fmbPollInterval) { clearInterval(fmbPollInterval); fmbPollInterval = null; }
+  if (geofencePollInterval) { clearInterval(geofencePollInterval); geofencePollInterval = null; }
+  if (alertsPollInterval) { clearInterval(alertsPollInterval); alertsPollInterval = null; }
+}
+
+// ── INIT MAP ─────────────────────────────────────────────────
+function initMap() {
+  map = L.map('map', { zoomControl: false }).setView([me.lat, me.lng], 14);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a> © <a href="https://carto.com">CARTO</a>',
+    maxZoom: 19
+  }).addTo(map);
+
+  marker = L.marker([me.lat, me.lng], { icon: makeIcon(0) }).addTo(map);
+  marker.bindPopup('', { minWidth: 200 });
+
+  accCircle = L.circle([me.lat, me.lng], {
+    radius: 100, color: '#00e5ff', fillColor: '#00e5ff',
+    fillOpacity: 0.05, weight: 1, dashArray: '4 4'
+  }).addTo(map);
+
+  trailLine = L.polyline([], {
+    color: '#00e5ff', weight: 3, opacity: 0.55, dashArray: '6 4'
+  }).addTo(map);
+
+  breadcrumbGroup = L.layerGroup().addTo(map);
+  historyLayer = L.polyline([], { color: '#ff6b35', weight: 4, opacity: 0.8 });
+  historyBreadcrumbGroup = L.layerGroup();
+
+  replayTrailLine = L.polyline([], {
+    color: '#a855f7', weight: 4, opacity: 0.8
+  });
+
+  map.on('mousemove', function(e) {
+    document.getElementById('hudLat').textContent = e.latlng.lat.toFixed(5);
+    document.getElementById('hudLng').textContent = e.latlng.lng.toFixed(5);
+  });
+}
+
+// ── ICONS ────────────────────────────────────────────────────
+function makeIcon(heading, color) {
+  color = color || '#00e5ff';
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="38" height="38" viewBox="0 0 38 38">'
+    + '<circle cx="19" cy="19" r="17" fill="rgba(' + hexToRgb(color) + ',0.1)" stroke="' + color + '" stroke-width="1" opacity="0.6"/>'
+    + '<g transform="rotate(' + heading + ',19,19)">'
+    + '<polygon points="19,5 27,30 19,24 11,30" fill="' + color + '" stroke="#000" stroke-width="1.2"/>'
+    + '</g>'
+    + '<circle cx="19" cy="19" r="3.5" fill="' + color + '" stroke="#000" stroke-width="1.2"/>'
+    + '</svg>';
+  return L.divIcon({ html: svg, iconSize: [38, 38], iconAnchor: [19, 19], popupAnchor: [0, -22], className: '' });
+}
+
+function hexToRgb(hex) {
+  var r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+  return r + ',' + g + ',' + b;
+}
+
+function makeDotIcon(color, size) {
+  size = size || 6;
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + size + '">'
+    + '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + size / 2 + '" fill="' + color + '" opacity="0.85"/>'
+    + '</svg>';
+  return L.divIcon({ html: svg, iconSize: [size, size], iconAnchor: [size / 2, size / 2], className: '' });
+}
+
+function makeLabelIcon(label, color) {
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="28">'
+    + '<rect x="0" y="0" width="120" height="28" rx="4" fill="rgba(13,21,32,0.9)" stroke="' + color + '" stroke-width="1.5"/>'
+    + '<text x="60" y="18" text-anchor="middle" fill="' + color + '" font-family="Rajdhani,sans-serif" font-size="13" font-weight="700" letter-spacing="1">' + label + '</text>'
+    + '</svg>';
+  return L.divIcon({ html: svg, iconSize: [120, 28], iconAnchor: [60, 14], className: '' });
+}
+
+function makeDeviceMarkerIcon(heading, color, name) {
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="44" height="50" viewBox="0 0 44 50">'
+    + '<circle cx="22" cy="22" r="18" fill="rgba(' + hexToRgb(color) + ',0.15)" stroke="' + color + '" stroke-width="1.5" opacity="0.7"/>'
+    + '<g transform="rotate(' + heading + ',22,22)">'
+    + '<polygon points="22,6 30,34 22,28 14,34" fill="' + color + '" stroke="#000" stroke-width="1"/>'
+    + '</g>'
+    + '<circle cx="22" cy="22" r="4" fill="' + color + '" stroke="#000" stroke-width="1"/>'
+    + '<rect x="1" y="38" width="42" height="11" rx="3" fill="rgba(13,21,32,0.9)" stroke="' + color + '" stroke-width="1"/>'
+    + '<text x="22" y="47" text-anchor="middle" fill="' + color + '" font-family="Rajdhani,sans-serif" font-size="9" font-weight="700" letter-spacing="1">' + escSvg(name) + '</text>'
+    + '</svg>';
+  return L.divIcon({ html: svg, iconSize: [44, 50], iconAnchor: [22, 22], popupAnchor: [0, -22], className: '' });
+}
+
+function escSvg(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// ── HAVERSINE ────────────────────────────────────────────────
+function haversine(lat1, lng1, lat2, lng2) {
+  var R = 6371000, r = Math.PI / 180;
+  var dLat = (lat2 - lat1) * r, dLng = (lng2 - lng1) * r;
+  var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// ── MULTI-VEHICLE DASHBOARD ──────────────────────────────────
+function loadAllDevices() {
+  fetch('/api/devices', { credentials: 'include' })
+    .then(function(r) {
+      if (r.status === 401) { showAuthOverlay(); return null; }
+      return r.json();
+    })
+    .then(function(data) {
+      if (!data) return;
+      if (data.success && data.data) {
+        var devs = data.data;
+        devs.forEach(function(d) {
+          devices[d.id] = d;
+        });
+        renderDeviceList();
+        renderDeviceMarkers();
+        updateDeviceSelector();
+        updateReportDeviceSelectors();
+      }
+    })
+    .catch(function() {});
+}
+
+function startDevicePolling() {
+  if (devicePollInterval) clearInterval(devicePollInterval);
+  devicePollInterval = setInterval(loadAllDevices, 5000);
+}
+
+function renderDeviceList() {
+  var el = document.getElementById('deviceList');
+  var devArr = Object.values(devices);
+  if (!devArr.length) {
+    el.innerHTML = '<div class="empty-msg">No devices found.</div>';
+    return;
+  }
+
+  var html = '';
+  devArr.forEach(function(d, idx) {
+    var color = deviceColors[idx % deviceColors.length];
+    var isSelected = d.id === selectedDeviceId;
+    var isOnline = d.last_seen && (Date.now() - new Date(d.last_seen).getTime()) < 300000;
+    var lastSeenText = d.last_seen ? timeAgo(d.last_seen) : 'Never';
+    var speed = d.last_speed || 0;
+    var plate = d.plate_number || '--';
+
+    html += '<div class="device-item' + (isSelected ? ' selected' : '') + '" data-id="' + d.id + '" onclick="selectDevice(' + d.id + ')">'
+      + '<div class="device-name" style="color:' + (isSelected ? 'var(--accent)' : color) + '">'
+      + '<span class="device-status ' + (isOnline ? 'online' : 'offline') + '"></span>'
+      + escHtml(d.name || d.imei || 'Device ' + d.id)
+      + '</div>'
+      + '<div class="device-plate">车牌 ' + escHtml(plate) + '</div>'
+      + '<div class="device-meta">'
+      + '<span>🕐 ' + lastSeenText + '</span>'
+      + '<span>🏎 ' + speed.toFixed(0) + ' km/h</span>'
+      + (d.last_lat ? '<span>📍 ' + d.last_lat.toFixed(4) + ',' + d.last_lng.toFixed(4) + '</span>' : '')
+      + '</div>'
+      + '</div>';
+  });
+  el.innerHTML = html;
+}
+
+function renderDeviceMarkers() {
+  var devArr = Object.values(devices);
+  devArr.forEach(function(d, idx) {
+    if (!d.last_lat || !d.last_lng) return;
+    var color = deviceColors[idx % deviceColors.length];
+    var isSelected = d.id === selectedDeviceId;
+    var iconColor = isSelected ? '#00e5ff' : color;
+    var devName = d.name || d.imei || ('Dev ' + d.id);
+
+    if (deviceMarkers[d.id]) {
+      deviceMarkers[d.id].setLatLng([d.last_lat, d.last_lng]);
+      deviceMarkers[d.id].setIcon(makeDeviceMarkerIcon(d.last_heading || 0, iconColor, devName));
+    } else {
+      var m = L.marker([d.last_lat, d.last_lng], {
+        icon: makeDeviceMarkerIcon(d.last_heading || 0, iconColor, devName),
+        zIndexOffset: isSelected ? 500 : 0
+      }).addTo(map);
+      m.bindPopup(function() {
+        return buildDevicePopup(d);
+      }, { minWidth: 200 });
+      deviceMarkers[d.id] = m;
+    }
+  });
+}
+
+function buildDevicePopup(d) {
+  var isOnline = d.last_seen && (Date.now() - new Date(d.last_seen).getTime()) < 300000;
+  return '<div class="popup-title">🚗 ' + escHtml(d.name || d.imei || 'Device') + '</div>'
+    + '<div class="popup-row"><span class="popup-key">STATUS</span><span class="popup-val" style="color:' + (isOnline ? 'var(--accent3)' : '#ff3c3c') + '">' + (isOnline ? 'ONLINE' : 'OFFLINE') + '</span></div>'
+    + '<div class="popup-row"><span class="popup-key">PLATE</span><span class="popup-val">' + escHtml(d.plate_number || '--') + '</span></div>'
+    + '<div class="popup-row"><span class="popup-key">IMEI</span><span class="popup-val">' + escHtml(d.imei || '--') + '</span></div>'
+    + '<div class="popup-row"><span class="popup-key">LAT</span><span class="popup-val">' + (d.last_lat || 0).toFixed(6) + '</span></div>'
+    + '<div class="popup-row"><span class="popup-key">LNG</span><span class="popup-val">' + (d.last_lng || 0).toFixed(6) + '</span></div>'
+    + '<div class="popup-row"><span class="popup-key">SPEED</span><span class="popup-val">' + (d.last_speed || 0).toFixed(1) + ' km/h</span></div>'
+    + '<div class="popup-row"><span class="popup-key">LAST SEEN</span><span class="popup-val">' + (d.last_seen ? fmtDate(d.last_seen) : 'Never') + '</span></div>';
+}
+
+function selectDevice(id) {
+  selectedDeviceId = id;
+  renderDeviceList();
+  renderDeviceMarkers();
+
+  // Focus on device
+  var dev = devices[id];
+  if (dev && dev.last_lat && dev.last_lng) {
+    map.setView([dev.last_lat, dev.last_lng], 16, { animate: true });
+  }
+
+  // Update selector
+  document.getElementById('deviceSelector').value = id;
+
+  addLog('Selected device: <strong>' + escHtml(dev ? (dev.name || dev.imei) : id) + '</strong>');
+}
+
+function updateDeviceSelector() {
+  var sel = document.getElementById('deviceSelector');
+  var currentVal = sel.value;
+  var devArr = Object.values(devices);
+  var html = '<option value="">-- Select Device --</option>';
+  devArr.forEach(function(d) {
+    html += '<option value="' + d.id + '">' + escHtml(d.name || d.imei || 'Device ' + d.id) + (d.plate_number ? ' [' + escHtml(d.plate_number) + ']' : '') + '</option>';
+  });
+  sel.innerHTML = html;
+  if (currentVal) sel.value = currentVal;
+}
+
+function timeAgo(dateStr) {
+  var diff = (Date.now() - new Date(dateStr).getTime()) / 1000;
+  if (diff < 60) return Math.floor(diff) + 's ago';
+  if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+  if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+  return Math.floor(diff / 86400) + 'd ago';
+}
+
+// ── HISTORY ROUTES ───────────────────────────────────────────
+function loadHistoryRoute() {
+  if (!selectedDeviceId) {
+    addLog('<span class="warn">⚠ Select a device first</span>');
+    return;
+  }
+
+  var dateStr = document.getElementById('historyDate').value;
+  if (!dateStr) {
+    addLog('<span class="warn">⚠ Select a date</span>');
+    return;
+  }
+
+  var from = new Date(dateStr + 'T00:00:00').getTime();
+  var to = new Date(dateStr + 'T23:59:59').getTime();
+
+  addLog('Loading history for <strong>' + dateStr + '</strong>...');
+
+  // Clear previous history
+  clearHistoryView();
+
+  fetch('/api/positions/' + selectedDeviceId + '?from=' + from + '&to=' + to, { credentials: 'include' })
+    .then(function(r) {
+      if (r.status === 401) { showAuthOverlay(); return null; }
+      return r.json();
+    })
+    .then(function(data) {
+      if (!data) return;
+      if (data.success && data.data && data.data.length > 0) {
+        var pts = data.data;
+        addLog('<span class="ok">✓ Loaded ' + pts.length + ' positions</span>');
+        drawHistoryRoute(pts);
+      } else {
+        addLog('<span class="warn">No positions found for this date</span>');
+      }
+    })
+    .catch(function(err) {
+      addLog('<span class="warn">Error loading history: ' + escHtml(err.message) + '</span>');
+    });
+}
+
+function drawHistoryRoute(pts) {
+  // Polyline
+  var latlngs = pts.map(function(p) { return [p.lat || p.latitude, p.lng || p.longitude]; });
+  historyLayer.setLatLngs(latlngs);
+  historyLayer.addTo(map);
+
+  // Start marker
+  startMarker = L.marker(latlngs[0], {
+    icon: makeLabelIcon('🏁 START', '#39ff14')
+  }).addTo(map);
+
+  // End marker
+  endMarker = L.marker(latlngs[latlngs.length - 1], {
+    icon: makeLabelIcon('🏁 FINISH', '#ff6b35')
+  }).addTo(map);
+
+  // Breadcrumb dots colored by speed
+  historyBreadcrumbGroup.clearLayers();
+  var step = Math.max(1, Math.floor(pts.length / 80));
+  for (var i = 0; i < pts.length; i += step) {
+    var p = pts[i];
+    var spd = p.speed || p.last_speed || 0;
+    var dotColor = '#a855f7';
+    var dotSize = 5;
+    if (i === 0) { dotColor = '#39ff14'; dotSize = 8; }
+    else if (i === pts.length - 1) { dotColor = '#ff6b35'; dotSize = 8; }
+    else if (spd > 60) { dotColor = '#ff3c3c'; }
+    else if (spd > 30) { dotColor = '#facc15'; }
+    L.marker([p.lat || p.latitude, p.lng || p.longitude], { icon: makeDotIcon(dotColor, dotSize) })
+      .bindPopup('<div class="popup-title">📍 Point #' + i + '</div>'
+        + '<div class="popup-row"><span class="popup-key">TIME</span><span class="popup-val">' + fmtDate(p.timestamp || p.ts) + '</span></div>'
+        + '<div class="popup-row"><span class="popup-key">LAT</span><span class="popup-val">' + (p.lat || p.latitude || 0).toFixed(6) + '</span></div>'
+        + '<div class="popup-row"><span class="popup-key">LNG</span><span class="popup-val">' + (p.lng || p.longitude || 0).toFixed(6) + '</span></div>'
+        + '<div class="popup-row"><span class="popup-key">SPEED</span><span class="popup-val">' + spd.toFixed(1) + ' km/h</span></div>')
+      .addTo(historyBreadcrumbGroup);
+  }
+  historyBreadcrumbGroup.addTo(map);
+
+  // Fit bounds
+  var bounds = L.latLngBounds(latlngs);
+  map.fitBounds(bounds, { padding: [50, 50] });
+}
+
+function clearHistoryView() {
+  if (historyLayer) { historyLayer.setLatLngs([]); historyLayer.remove(); }
+  if (historyBreadcrumbGroup) { historyBreadcrumbGroup.clearLayers(); historyBreadcrumbGroup.remove(); }
+  if (startMarker) { map.removeLayer(startMarker); startMarker = null; }
+  if (endMarker) { map.removeLayer(endMarker); endMarker = null; }
+}
+
+// ── GEOFENCING ───────────────────────────────────────────────
+function loadGeofences() {
+  fetch('/api/geofences', { credentials: 'include' })
+    .then(function(r) {
+      if (r.status === 401) { showAuthOverlay(); return null; }
+      return r.json();
+    })
+    .then(function(data) {
+      if (!data) return;
+      if (data.success && data.data) {
+        drawGeofences(data.data);
+      }
+    })
+    .catch(function() {});
+}
+
+function drawGeofences(fences) {
+  // Clear old
+  geofenceLayers.forEach(function(l) { map.removeLayer(l); });
+  geofenceLayers = [];
+
+  fences.forEach(function(f) {
+    // C2 FIX: Use alert flags for color instead of f.type === 'safe'
+    // Green=safe(restricts entry), Red=restricted(restricts exit), Orange=both alerts
+    var hasEnter = (f.alert_on_enter === 1 || f.alert_on_enter === true);
+    var hasExit = (f.alert_on_exit === 1 || f.alert_on_exit === true);
+    var isSafe = hasEnter && !hasExit;
+    var isRestricted = hasExit && !hasEnter;
+    var isBoth = hasEnter && hasExit;
+    var color = isSafe ? '#39ff14' : (isBoth ? '#ffa500' : '#ff3c3c');
+    var fillOpacity = 0.08;
+    var weight = 2;
+
+    var layer;
+    // C1 FIX: Use server fields: type, coords, radius_m
+    if (f.type === 'circle' && f.coords && f.coords.length > 0) {
+      // Circle geofence: coords[0] is [lat,lng] center, radius_m is radius
+      var center = f.coords[0];
+      layer = L.circle([center[0], center[1]], {
+        radius: f.radius_m || f.radius || 100,
+        color: color,
+        fillColor: color,
+        fillOpacity: fillOpacity,
+        weight: weight,
+        dashArray: '6 4'
+      });
+    } else if (f.type === 'polygon' && f.coords) {
+      // Polygon geofence: coords is array of [lat,lng] pairs
+      var polyCoords = f.coords;
+      if (polyCoords.length < 3) return;
+      var latlngs = polyCoords.map(function(p) { return [p.lat || p[0], p.lng || p[1]]; });
+      layer = L.polygon(latlngs, {
+        color: color,
+        fillColor: color,
+        fillOpacity: fillOpacity,
+        weight: weight,
+        dashArray: '6 4'
+      });
+    }
+
+    if (layer) {
+      var fenceName = f.name || f.zone_name || 'Geofence';
+      var zoneLabel = isBoth ? 'ALERT ZONE' : (isSafe ? 'SAFE ZONE' : 'RESTRICTED');
+      var radiusVal = f.radius_m || f.radius;
+      layer.bindPopup('<div class="popup-title">🛡 ' + escHtml(fenceName) + '</div>'
+        + '<div class="popup-row"><span class="popup-key">TYPE</span><span class="popup-val" style="color:' + color + '">' + zoneLabel + '</span></div>'
+        + (f.description ? '<div class="popup-row"><span class="popup-key">DESC</span><span class="popup-val">' + escHtml(f.description) + '</span></div>' : '')
+        + (radiusVal ? '<div class="popup-row"><span class="popup-key">RADIUS</span><span class="popup-val">' + radiusVal + 'm</span></div>' : ''),
+        { minWidth: 180 });
+      layer.addTo(map);
+      geofenceLayers.push(layer);
+    }
+  });
+
+  addLog('Loaded <strong>' + fences.length + '</strong> geofences');
+}
+
+function toggleGeofences() {
+  geofenceVisible = document.getElementById('geoToggle').checked;
+  geofenceLayers.forEach(function(l) {
+    if (geofenceVisible) { l.addTo(map); }
+    else { map.removeLayer(l); }
+  });
+}
+
+// ── ALERTS ───────────────────────────────────────────────────
+function loadAlerts() {
+  fetch('/api/alerts?unacknowledged=true', { credentials: 'include' })
+    .then(function(r) {
+      if (r.status === 401) { showAuthOverlay(); return null; }
+      return r.json();
+    })
+    .then(function(data) {
+      if (!data) return;
+      if (data.success && data.data) {
+        renderAlerts(data.data);
+        renderAlertsPanel(data.data);
+        updateAlertBadge(data.data.length);
+      }
+    })
+    .catch(function() {});
+}
+
+function startAlertsPolling() {
+  if (alertsPollInterval) clearInterval(alertsPollInterval);
+  alertsPollInterval = setInterval(loadAlerts, 30000);
+}
+
+function renderAlerts(alerts) {
+  var el = document.getElementById('alertsList');
+  if (!alerts.length) {
+    el.innerHTML = '<div class="empty-msg">No active alerts.</div>';
+    return;
+  }
+
+  var html = '';
+  alerts.forEach(function(a) {
+    var type = a.type || a.alert_type || 'offline';
+    var icon = getAlertIcon(type);
+    html += '<div class="alert-item' + (a.acknowledged ? ' acknowledged' : '') + '" onclick="alertItemFocus(' + (a.device_id || 0) + ')">'
+      + '<div class="alert-header">'
+      + '<span class="alert-icon">' + icon + '</span>'
+      + '<span class="alert-type ' + type + '">' + type.toUpperCase() + '</span>'
+      + '</div>'
+      + '<div class="alert-message">' + escHtml(a.message || a.description || type + ' alert') + '</div>'
+      + '<div class="alert-time">' + fmtDate(a.created_at || a.timestamp || new Date().toISOString()) + '</div>'
+      + (!a.acknowledged ? '<button class="alert-ack-btn" onclick="event.stopPropagation();acknowledgeAlert(' + a.id + ')">✓ ACKNOWLEDGE</button>' : '')
+      + '</div>';
+  });
+  el.innerHTML = html;
+}
+
+function renderAlertsPanel(alerts) {
+  var el = document.getElementById('alertsPanelList');
+  if (!alerts.length) {
+    el.innerHTML = '<div class="empty-msg">No unread alerts.</div>';
+    return;
+  }
+  var html = '';
+  alerts.forEach(function(a) {
+    var type = a.type || a.alert_type || 'offline';
+    var icon = getAlertIcon(type);
+    html += '<div class="alert-item" onclick="alertItemFocus(' + (a.device_id || 0) + ')">'
+      + '<div class="alert-header">'
+      + '<span class="alert-icon">' + icon + '</span>'
+      + '<span class="alert-type ' + type + '">' + type.toUpperCase() + '</span>'
+      + '</div>'
+      + '<div class="alert-message">' + escHtml(a.message || a.description || type + ' alert') + '</div>'
+      + '<div class="alert-time">' + fmtDate(a.created_at || a.timestamp || new Date().toISOString()) + '</div>'
+      + '<button class="alert-ack-btn" onclick="event.stopPropagation();acknowledgeAlert(' + a.id + ')">✓ ACKNOWLEDGE</button>'
+      + '</div>';
+  });
+  el.innerHTML = html;
+}
+
+function getAlertIcon(type) {
+  var icons = {
+    speed: '🏎', ignition: '🔑', battery: '🔋',
+    offline: '📵', geofence: '🛡', panic: '🆘'
+  };
+  return icons[type] || '⚠';
+}
+
+function updateAlertBadge(count) {
+  var badge = document.getElementById('alertBadge');
+  if (count > 0) {
+    badge.textContent = count > 99 ? '99+' : count;
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+}
+
+function acknowledgeAlert(id) {
+  fetch('/api/alert/' + id + '/acknowledge', {
+    method: 'PUT',
+    credentials: 'include'
+  })
+  .then(function(r) { return r.json(); })
+  .then(function(data) {
+    if (data.success) {
+      addLog('<span class="ok">Alert acknowledged</span>');
+      loadAlerts();
+    }
+  })
+  .catch(function() {});
+}
+
+function alertItemFocus(deviceId) {
+  if (!deviceId) return;
+  selectDevice(deviceId);
+  alertsPanelOpen = false;
+  document.getElementById('alertsPanel').classList.remove('open');
+}
+
+function toggleAlertsPanel() {
+  alertsPanelOpen = !alertsPanelOpen;
+  document.getElementById('alertsPanel').classList.toggle('open', alertsPanelOpen);
+}
+
+// ── SERVER-SIDE TRACK STORAGE ────────────────────────────────
+function loadServerTracks(deviceId) {
+  var url = '/api/server-tracks';
+  if (deviceId) url += '/' + deviceId;
+
+  fetch(url, { credentials: 'include' })
+    .then(function(r) {
+      if (r.status === 401) { showAuthOverlay(); return null; }
+      return r.json();
+    })
+    .then(function(data) {
+      if (!data) return;
+      if (data.success && data.data) {
+        renderServerTracks(data.data);
+      }
+    })
+    .catch(function() {});
+}
+
+function renderServerTracks(tracks) {
+  var el = document.getElementById('trackList');
+  if (!tracks.length) {
+    el.innerHTML = '<div class="empty-msg">No saved tracks yet.<br>Click ⏺ RECORD to start tracking.</div>';
+    return;
+  }
+
+  tracks.sort(function(a, b) {
+    return new Date(b.created_at || b.date) - new Date(a.created_at || a.date);
+  });
+
+  var html = '';
+  tracks.forEach(function(t) {
+    var s = t.stats || {};
+    html += '<div class="track-item" data-id="' + t.id + '">'
+      + '<div class="track-name">' + escHtml(t.name) + '</div>'
+      + '<div class="track-meta">'
+      + '📅 ' + fmtDate(t.created_at || t.date) + '<br>'
+      + '📏 ' + fmtDist(s.distance || 0) + ' &nbsp;|&nbsp; '
+      + '⏱ ' + fmtDuration(s.duration || 0) + ' &nbsp;|&nbsp; '
+      + '📍 ' + (s.pointCount || 0) + ' pts<br>'
+      + '🏎 Avg: ' + (s.avgSpeed || 0).toFixed(0) + ' km/h &nbsp;|&nbsp; '
+      + 'Max: ' + (s.maxSpeed || 0).toFixed(0) + ' km/h'
+      + '</div>'
+      + '<div class="track-actions">'
+      + '<button class="track-act-btn" onclick="viewServerTrack(' + t.id + ')">👁 View</button>'
+      + '<button class="track-act-btn" onclick="replayServerTrack(' + t.id + ')">▶ Replay</button>'
+      + '<button class="track-act-btn" onclick="exportServerTrackGPX(' + t.id + ')">📤 GPX</button>'
+      + '<button class="track-act-btn" onclick="exportServerTrackJSON(' + t.id + ')">📤 JSON</button>'
+      + '<button class="track-act-btn danger" onclick="deleteServerTrack(' + t.id + ')">🗑</button>'
+      + '</div>'
+      + '</div>';
+  });
+  el.innerHTML = html;
+}
+
+function viewServerTrack(id) {
+  if (isReplaying) stopReplay();
+  clearTrackView();
+
+  // C3 FIX: Fetch from detail endpoint which returns parsed points array
+  fetch('/api/server-track/' + id, { credentials: 'include' })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (!data.success || !data.data) return;
+      var t = data.data;
+
+      viewingTrackId = id;
+      var pts = t.points || [];
+      if (pts.length < 2) return;
+
+      drawTrackOnMap(pts);
+      addLog('👁 Viewing track: <strong>' + escHtml(t.name) + '</strong> (' + pts.length + ' pts)');
+
+      document.querySelectorAll('.track-item').forEach(function(el) {
+        el.classList.toggle('active', parseInt(el.dataset.id) === id);
+      });
+    })
+    .catch(function() {});
+}
+
+function replayServerTrack(id) {
+  if (isReplaying) stopReplay();
+
+  // C3 FIX: Fetch from detail endpoint which returns parsed points array
+  fetch('/api/server-track/' + id, { credentials: 'include' })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (!data.success || !data.data) return;
+      var t = data.data;
+      if (!t.points || t.points.length < 2) return;
+
+      replayTrack = { id: t.id, name: t.name, points: t.points, stats: t.stats };
+      viewServerTrack(id);
+
+      isReplaying = true;
+      replayIndex = 0;
+      document.getElementById('replayBar').classList.add('active');
+      document.getElementById('replaySlider').max = t.points.length - 1;
+      document.getElementById('replaySlider').value = 0;
+      updateReplayInfo();
+
+      var p0 = t.points[0];
+      replayMarker = L.marker([p0.lat || p0.latitude, p0.lng || p0.longitude], { icon: makeIcon(0, '#facc15'), zIndexOffset: 1000 }).addTo(map);
+      map.setView([p0.lat || p0.latitude, p0.lng || p0.longitude], 15);
+
+      addLog('▶ <span class="ok">Replay started</span>: <strong>' + escHtml(t.name) + '</strong>');
+    })
+    .catch(function() {});
+}
+
+function exportServerTrackGPX(id) {
+  // C3 FIX: Fetch from detail endpoint which returns parsed points array
+  fetch('/api/server-track/' + id, { credentials: 'include' })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (!data.success || !data.data) return;
+      var t = data.data;
+      var track = { name: t.name, date: t.created_at || t.date, points: t.points || [] };
+      var gpx = buildGPX(track);
+      downloadFile(gpx, sanitizeFilename(t.name) + '.gpx', 'application/gpx+xml');
+      addLog('📤 Export GPX: <strong>' + escHtml(t.name) + '</strong>');
+    })
+    .catch(function() {});
+}
+
+function exportServerTrackJSON(id) {
+  // C3 FIX: Fetch from detail endpoint which returns parsed points array
+  fetch('/api/server-track/' + id, { credentials: 'include' })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (!data.success || !data.data) return;
+      var t = data.data;
+      var json = JSON.stringify(t, null, 2);
+      downloadFile(json, sanitizeFilename(t.name) + '.json', 'application/json');
+      addLog('📤 Export JSON: <strong>' + escHtml(t.name) + '</strong>');
+    })
+    .catch(function() {});
+}
+
+function deleteServerTrack(id) {
+  if (!confirm('Delete this track?')) return;
+  if (viewingTrackId === id) clearTrackView();
+
+  fetch('/api/server-track/' + id, {
+    method: 'DELETE',
+    credentials: 'include'
+  })
+  .then(function(r) { return r.json(); })
+  .then(function(data) {
+    if (data.success) {
+      addLog('🗑 Track deleted');
+      loadServerTracks();
+    }
+  })
+  .catch(function() {});
+}
+
+function drawTrackOnMap(pts) {
+  var latlngs = pts.map(function(p) { return [p.lat || p.latitude, p.lng || p.longitude]; });
+  replayTrailLine.setLatLngs(latlngs);
+  replayTrailLine.setStyle({ color: '#a855f7', weight: 4, opacity: 0.8 });
+  replayTrailLine.addTo(map);
+
+  startMarker = L.marker(latlngs[0], {
+    icon: makeLabelIcon('🏁 START', '#39ff14')
+  }).addTo(map);
+
+  endMarker = L.marker(latlngs[latlngs.length - 1], {
+    icon: makeLabelIcon('🏁 FINISH', '#ff6b35')
+  }).addTo(map);
+
+  breadcrumbGroup.clearLayers();
+  var step = Math.max(1, Math.floor(pts.length / 80));
+  for (var i = 0; i < pts.length; i += step) {
+    var p = pts[i];
+    var spd = p.speed || 0;
+    var dotColor = '#a855f7';
+    var dotSize = 5;
+    if (i === 0) { dotColor = '#39ff14'; dotSize = 8; }
+    else if (i === pts.length - 1) { dotColor = '#ff6b35'; dotSize = 8; }
+    else if (spd > 60) { dotColor = '#ff3c3c'; }
+    else if (spd > 30) { dotColor = '#facc15'; }
+    L.marker([p.lat || p.latitude, p.lng || p.longitude], { icon: makeDotIcon(dotColor, dotSize) })
+      .bindPopup('<div class="popup-title">📍 Point #' + i + '</div>'
+        + '<div class="popup-row"><span class="popup-key">TIME</span><span class="popup-val">' + fmtDate(p.ts || p.timestamp) + '</span></div>'
+        + '<div class="popup-row"><span class="popup-key">LAT</span><span class="popup-val">' + (p.lat || p.latitude || 0).toFixed(6) + '</span></div>'
+        + '<div class="popup-row"><span class="popup-key">LNG</span><span class="popup-val">' + (p.lng || p.longitude || 0).toFixed(6) + '</span></div>'
+        + '<div class="popup-row"><span class="popup-key">SPEED</span><span class="popup-val">' + spd.toFixed(1) + ' km/h</span></div>')
+      .addTo(breadcrumbGroup);
+  }
+
+  var bounds = L.latLngBounds(latlngs);
+  map.fitBounds(bounds, { padding: [50, 50] });
+}
+
+// ── DAILY REPORTS ────────────────────────────────────────────
+function updateReportDeviceSelectors() {
+  var selectors = ['reportDevice'];
+  var devArr = Object.values(devices);
+  selectors.forEach(function(id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var currentVal = el.value;
+    var html = '<option value="">-- Select --</option>';
+    devArr.forEach(function(d) {
+      html += '<option value="' + d.id + '">' + escHtml(d.name || d.imei || 'Dev ' + d.id) + (d.plate_number ? ' [' + escHtml(d.plate_number) + ']' : '') + '</option>';
+    });
+    el.innerHTML = html;
+    if (currentVal) el.value = currentVal;
+  });
+}
+
+function getDailyReport() {
+  var deviceId = document.getElementById('reportDevice').value;
+  var date = document.getElementById('reportDate').value;
+
+  if (!deviceId || !date) {
+    addLog('<span class="warn">⚠ Select device and date</span>');
+    return;
+  }
+
+  lastReportDeviceId = deviceId;
+
+  fetch('/api/report/daily?deviceId=' + deviceId + '&date=' + date, { credentials: 'include' })
+    .then(function(r) {
+      if (r.status === 401) { showAuthOverlay(); return null; }
+      return r.json();
+    })
+    .then(function(data) {
+      if (!data) return;
+      if (data.success && data.data) {
+        renderDailyReport(data.data, date);
+      } else {
+        document.getElementById('reportResult').innerHTML = '<div class="empty-msg">No data for this date.</div>';
+      }
+    })
+    .catch(function(err) {
+      document.getElementById('reportResult').innerHTML = '<div class="empty-msg">Error: ' + escHtml(err.message) + '</div>';
+    });
+}
+
+function renderDailyReport(report, date) {
+  var r = report;
+  var dev = devices[r.device_id || lastReportDeviceId];
+  var devName = dev ? (dev.name || dev.imei) : 'Unknown';
+
+  var html = '<div class="report-card">'
+    + '<div class="report-card-title">📊 Daily Report — ' + date + '</div>'
+    + '<div class="report-card-row"><span class="report-card-key">DEVICE</span><span class="report-card-val">' + escHtml(devName) + '</span></div>'
+    + '<div class="report-card-row"><span class="report-card-key">TOTAL DISTANCE</span><span class="report-card-val">' + fmtDist(r.totalDistance || r.total_distance || r.distance || 0) + '</span></div>'
+    + '<div class="report-card-row"><span class="report-card-key">POSITIONS COUNT</span><span class="report-card-val">' + (r.positionCount || r.positions_count || r.pointCount || 0) + '</span></div>'
+    + '<div class="report-card-row"><span class="report-card-key">MAX SPEED</span><span class="report-card-val">' + (r.maxSpeed || r.max_speed || 0).toFixed(1) + ' km/h</span></div>'
+    + '<div class="report-card-row"><span class="report-card-key">AVG SPEED</span><span class="report-card-val">' + (r.avgSpeed || r.avg_speed || 0).toFixed(1) + ' km/h</span></div>'
+    + '<div class="report-card-row"><span class="report-card-key">START TIME</span><span class="report-card-val">' + ((r.startTime || r.start_time) ? fmtDate(r.startTime || r.start_time) : '--') + '</span></div>'
+    + '<div class="report-card-row"><span class="report-card-key">END TIME</span><span class="report-card-val">' + ((r.endTime || r.end_time) ? fmtDate(r.endTime || r.end_time) : '--') + '</span></div>'
+    + '</div>';
+
+  document.getElementById('reportResult').innerHTML = html;
+  addLog('📊 Daily report loaded for <strong>' + date + '</strong>');
+}
+
+function getRangeReport() {
+  var deviceId = document.getElementById('reportDevice').value;
+  var from = document.getElementById('rangeFrom').value;
+  var to = document.getElementById('rangeTo').value;
+
+  if (!deviceId || !from || !to) {
+    addLog('<span class="warn">⚠ Select device and date range</span>');
+    return;
+  }
+
+  lastReportDeviceId = deviceId;
+  lastRangeFrom = from;
+  lastRangeTo = to;
+
+  fetch('/api/report/range?deviceId=' + deviceId + '&from=' + from + '&to=' + to, { credentials: 'include' })
+    .then(function(r) {
+      if (r.status === 401) { showAuthOverlay(); return null; }
+      return r.json();
+    })
+    .then(function(data) {
+      if (!data) return;
+      if (data.success && data.data) {
+        renderRangeReport(data.data, from, to);
+        document.getElementById('btnExportCSV').style.display = '';
+      } else {
+        document.getElementById('rangeResult').innerHTML = '<div class="empty-msg">No data for this range.</div>';
+        document.getElementById('btnExportCSV').style.display = 'none';
+      }
+    })
+    .catch(function(err) {
+      document.getElementById('rangeResult').innerHTML = '<div class="empty-msg">Error: ' + escHtml(err.message) + '</div>';
+    });
+}
+
+function renderRangeReport(reports, from, to) {
+  if (!Array.isArray(reports)) reports = [reports];
+  if (!reports.length) {
+    document.getElementById('rangeResult').innerHTML = '<div class="empty-msg">No data.</div>';
+    return;
+  }
+
+  var html = '<div class="report-card">'
+    + '<div class="report-card-title">📊 Range Report: ' + from + ' → ' + to + '</div>'
+    + '<table class="report-table"><thead><tr>'
+    + '<th>Date</th><th>Distance</th><th>Max SPD</th><th>Avg SPD</th><th>Points</th>'
+    + '</tr></thead><tbody>';
+
+  var totalDist = 0;
+  reports.forEach(function(r) {
+    var dist = r.totalDistance || r.total_distance || r.distance || 0;
+    totalDist += dist;
+    html += '<tr>'
+      + '<td>' + (r.date || r.reportDate || r.report_date || '--') + '</td>'
+      + '<td>' + fmtDist(dist) + '</td>'
+      + '<td>' + (r.maxSpeed || r.max_speed || 0).toFixed(1) + '</td>'
+      + '<td>' + (r.avgSpeed || r.avg_speed || 0).toFixed(1) + '</td>'
+      + '<td>' + (r.positionCount || r.positions_count || r.pointCount || 0) + '</td>'
+      + '</tr>';
+  });
+
+  html += '</tbody></table>'
+    + '<div class="report-card-row" style="margin-top:8px;"><span class="report-card-key">TOTAL DISTANCE</span><span class="report-card-val">' + fmtDist(totalDist) + '</span></div>'
+    + '<div class="report-card-row"><span class="report-card-key">DAYS</span><span class="report-card-val">' + reports.length + '</span></div>'
+    + '</div>';
+
+  document.getElementById('rangeResult').innerHTML = html;
+  addLog('📊 Range report loaded: <strong>' + reports.length + ' days</strong>');
+}
+
+// ── CSV EXPORT ───────────────────────────────────────────────
+function exportCSV() {
+  var deviceId = lastReportDeviceId;
+  if (!deviceId) {
+    addLog('<span class="warn">⚠ Select a device first</span>');
+    return;
+  }
+
+  var url = '/api/export/csv/' + deviceId;
+  if (lastRangeFrom && lastRangeTo) {
+    url += '?from=' + lastRangeFrom + '&to=' + lastRangeTo;
+  }
+
+  addLog('📥 Exporting CSV...');
+
+  fetch(url, { credentials: 'include' })
+    .then(function(r) {
+      if (r.status === 401) { showAuthOverlay(); return null; }
+      if (!r.ok) throw new Error('Export failed');
+      return r.blob();
+    })
+    .then(function(blob) {
+      if (!blob) return;
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'track_' + deviceId + '_' + (lastRangeFrom || 'all') + '.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      addLog('<span class="ok">✓ CSV exported</span>');
+    })
+    .catch(function(err) {
+      addLog('<span class="warn">CSV export error: ' + escHtml(err.message) + '</span>');
+    });
+}
+
+// ── RECORDING ────────────────────────────────────────────────
+function toggleRecording() {
+  if (isRecording) {
+    stopRecording();
+  } else {
+    startRecording();
+  }
+}
+
+function startRecording() {
+  isRecording = true;
+  recordedPoints = [];
+  recStartTime = new Date();
+  document.getElementById('btnRecord').classList.add('recording');
+  document.getElementById('btnRecord').innerHTML = '⏹ STOP';
+  document.getElementById('btnSave').style.display = 'none';
+  document.getElementById('recBadge').classList.add('active');
+  document.getElementById('recStatsOverlay').classList.add('active');
+  addLog('🔴 <span class="warn">RECORDING started</span> — all GPS points will be recorded');
+}
+
+function stopRecording() {
+  isRecording = false;
+  document.getElementById('btnRecord').classList.remove('recording');
+  document.getElementById('btnRecord').innerHTML = '⏺ RECORD';
+  document.getElementById('recBadge').classList.remove('active');
+  document.getElementById('recStatsOverlay').classList.remove('active');
+
+  if (recordedPoints.length < 2) {
+    addLog('<span class="warn">⚠ Track too short, not saved</span>');
+    recordedPoints = [];
+    return;
+  }
+
+  document.getElementById('btnSave').style.display = '';
+  addLog('Recording stopped — <strong>' + recordedPoints.length + ' points</strong> recorded. Click 💾 SAVE to save.');
+}
+
+function showSaveOverlay() {
+  var now = new Date();
+  var defaultName = 'Track ' + now.toLocaleDateString('en-US') + ' ' + now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  document.getElementById('saveTrackName').value = defaultName;
+  document.getElementById('saveOverlay').classList.remove('hidden');
+  document.getElementById('saveTrackName').focus();
+}
+
+function saveTrackToServer() {
+  var name = document.getElementById('saveTrackName').value.trim();
+  if (!name) name = 'Unnamed Track';
+
+  var dist = calcTrackDist(recordedPoints);
+  var duration = (recordedPoints[recordedPoints.length - 1].ts - recordedPoints[0].ts) / 1000;
+  var speeds = recordedPoints.map(function(p) { return p.speed || 0; }).filter(function(s) { return s > 0; });
+  var avgSpd = speeds.length ? speeds.reduce(function(a, b) { return a + b; }, 0) / speeds.length : 0;
+  var mSpd = Math.max.apply(null, recordedPoints.map(function(p) { return p.speed || 0; }));
+
+  var payload = {
+    deviceId: selectedDeviceId || null,
+    name: name,
+    points: recordedPoints,
+    stats: {
+      distance: dist,
+      duration: duration,
+      avgSpeed: avgSpd,
+      maxSpeed: mSpd,
+      pointCount: recordedPoints.length
+    }
+  };
+
+  fetch('/api/server-track', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(payload)
+  })
+  .then(function(r) {
+    if (r.status === 401) { showAuthOverlay(); return null; }
+    return r.json();
+  })
+  .then(function(data) {
+    if (!data) return;
+    if (data.success) {
+      addLog('<span class="ok">✓ Track "' + escHtml(name) + '" saved!</span>');
+      addLog('Distance: ' + fmtDist(dist) + ' | Duration: ' + fmtDuration(duration) + ' | Points: ' + recordedPoints.length);
+      recordedPoints = [];
+      document.getElementById('btnSave').style.display = 'none';
+      loadServerTracks();
+    } else {
+      addLog('<span class="warn">⚠ Save failed: ' + escHtml(data.message || 'unknown error') + '</span>');
+    }
+  })
+  .catch(function(err) {
+    addLog('<span class="warn">⚠ Save error: ' + escHtml(err.message) + '</span>');
+  });
+
+  document.getElementById('saveOverlay').classList.add('hidden');
+}
+
+function calcTrackDist(pts) {
+  var d = 0;
+  for (var i = 1; i < pts.length; i++) {
+    var lat1 = pts[i - 1].lat || pts[i - 1].latitude;
+    var lng1 = pts[i - 1].lng || pts[i - 1].longitude;
+    var lat2 = pts[i].lat || pts[i].latitude;
+    var lng2 = pts[i].lng || pts[i].longitude;
+    d += haversine(lat1, lng1, lat2, lng2);
+  }
+  return d;
+}
+
+function fmtDist(m) {
+  return m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(2) + ' km';
+}
+
+function fmtDuration(sec) {
+  var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
+  if (h > 0) return h + 'h ' + m + 'm ' + s + 's';
+  if (m > 0) return m + 'm ' + s + 's';
+  return s + 's';
+}
+
+function fmtDate(iso) {
+  if (!iso) return '--';
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return '--';
+  return d.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' })
+    + ' ' + d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+}
+
+// ── REPLAY ───────────────────────────────────────────────────
+var viewingTrackId = null;
+
+function replayTrackById(id) {
+  replayServerTrack(id);
+}
+
+function toggleReplayPlay() {
+  if (!replayTrack) return;
+  if (replayInterval) {
+    clearInterval(replayInterval);
+    replayInterval = null;
+    document.getElementById('btnReplayPlay').textContent = '▶';
+  } else {
+    document.getElementById('btnReplayPlay').textContent = '⏸';
+    var speed = replaySpeeds[replaySpeedIdx];
+    var delay = Math.max(50, 500 / speed);
+    replayInterval = setInterval(function() {
+      if (replayIndex >= replayTrack.points.length - 1) {
+        clearInterval(replayInterval);
+        replayInterval = null;
+        document.getElementById('btnReplayPlay').textContent = '▶';
+        addLog('⏹ <span class="warn">Replay finished</span>');
+        return;
+      }
+      replayIndex++;
+      updateReplayPosition();
+    }, delay);
+  }
+}
+
+function updateReplayPosition() {
+  var pts = replayTrack.points;
+  var p = pts[replayIndex];
+  var lat = p.lat || p.latitude;
+  var lng = p.lng || p.longitude;
+  replayMarker.setLatLng([lat, lng]);
+  replayMarker.setIcon(makeIcon(p.heading || 0, '#facc15'));
+
+  document.getElementById('replaySlider').value = replayIndex;
+  updateReplayInfo();
+
+  if (followMode) map.panTo([lat, lng], { animate: true, duration: 0.3 });
+}
+
+function updateReplayInfo() {
+  document.getElementById('replayInfo').textContent =
+    (replayIndex + 1) + ' / ' + (replayTrack ? replayTrack.points.length : 0);
+}
+
+function stopReplay() {
+  if (replayInterval) { clearInterval(replayInterval); replayInterval = null; }
+  isReplaying = false;
+  replayTrack = null;
+  replayIndex = 0;
+  if (replayMarker) { map.removeLayer(replayMarker); replayMarker = null; }
+  document.getElementById('replayBar').classList.remove('active');
+  document.getElementById('btnReplayPlay').textContent = '▶';
+}
+
+function cycleReplaySpeed() {
+  replaySpeedIdx = (replaySpeedIdx + 1) % replaySpeeds.length;
+  document.getElementById('replaySpeed').textContent = replaySpeeds[replaySpeedIdx] + 'x';
+  if (replayInterval) {
+    clearInterval(replayInterval);
+    var speed = replaySpeeds[replaySpeedIdx];
+    var delay = Math.max(50, 500 / speed);
+    replayInterval = setInterval(function() {
+      if (replayIndex >= replayTrack.points.length - 1) {
+        clearInterval(replayInterval); replayInterval = null;
+        document.getElementById('btnReplayPlay').textContent = '▶';
+        return;
+      }
+      replayIndex++;
+      updateReplayPosition();
+    }, delay);
+  }
+}
+
+function clearTrackView() {
+  if (replayTrailLine) replayTrailLine.setLatLngs([]);
+  if (startMarker) { map.removeLayer(startMarker); startMarker = null; }
+  if (endMarker) { map.removeLayer(endMarker); endMarker = null; }
+  if (breadcrumbGroup) breadcrumbGroup.clearLayers();
+  viewingTrackId = null;
+  document.querySelectorAll('.track-item').forEach(function(el) { el.classList.remove('active'); });
+}
+
+// ── EXPORT GPX / JSON ────────────────────────────────────────
+function buildGPX(track) {
+  var pts = track.points || [];
+  var xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
+    + '<gpx version="1.1" creator="TrackDrive"\n'
+    + '  xmlns="http://www.topografix.com/GPX/1/1"\n'
+    + '  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"\n'
+    + '  xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">\n'
+    + '<metadata>\n'
+    + '  <name>' + escHtml(track.name) + '</name>\n'
+    + '  <time>' + (track.date || new Date().toISOString()) + '</time>\n'
+    + '</metadata>\n'
+    + '<trk>\n'
+    + '  <name>' + escHtml(track.name) + '</name>\n'
+    + '  <trkseg>\n';
+
+  pts.forEach(function(p) {
+    var lat = p.lat || p.latitude;
+    var lng = p.lng || p.longitude;
+    xml += '    <trkpt lat="' + lat + '" lon="' + lng + '">\n';
+    if (p.alt) xml += '      <ele>' + p.alt + '</ele>\n';
+    xml += '      <time>' + new Date(p.ts || p.timestamp || Date.now()).toISOString() + '</time>\n';
+    if (p.speed !== undefined) xml += '      <speed>' + (p.speed / 3.6).toFixed(2) + '</speed>\n';
+    xml += '    </trkpt>\n';
+  });
+
+  xml += '  </trkseg>\n</trk>\n</gpx>';
+  return xml;
+}
+
+function sanitizeFilename(name) {
+  return String(name).replace(/[^a-zA-Z0-9_\- ]/g, '').replace(/\s+/g, '_');
+}
+
+function downloadFile(content, filename, mime) {
+  var blob = new Blob([content], { type: mime });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function exportAllTracks() {
+  fetch('/api/server-tracks', { credentials: 'include' })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (!data.success || !data.data || !data.data.length) {
+        addLog('<span class="warn">No tracks to export</span>');
+        return;
+      }
+      var json = JSON.stringify(data.data, null, 2);
+      downloadFile(json, 'TrackDrive_All_' + new Date().toISOString().slice(0, 10) + '.json', 'application/json');
+      addLog('📤 Export all tracks: <strong>' + data.data.length + ' tracks</strong>');
+    })
+    .catch(function() {});
+}
+
+// ── IMPORT GPX / JSON ────────────────────────────────────────
+function importFile(file) {
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    var content = e.target.result;
+
+    if (file.name.endsWith('.json')) {
+      try {
+        var data = JSON.parse(content);
+        var arr = Array.isArray(data) ? data : [data];
+        var count = 0;
+        arr.forEach(function(t) {
+          if (t.points && t.points.length > 1) {
+            var dist = calcTrackDist(t.points);
+            var duration = (t.points[t.points.length - 1].ts - t.points[0].ts) / 1000;
+            var speeds = t.points.map(function(p) { return p.speed || 0; }).filter(function(s) { return s > 0; });
+            var avgSpd = speeds.length ? speeds.reduce(function(a, b) { return a + b; }, 0) / speeds.length : 0;
+            var mSpd = Math.max.apply(null, t.points.map(function(p) { return p.speed || 0; }));
+            delete t.id;
+            t.stats = { distance: dist, duration: duration, avgSpeed: avgSpd, maxSpeed: mSpd, pointCount: t.points.length };
+            if (!t.date) t.date = new Date(t.points[0].ts).toISOString();
+
+            // Save to server
+            fetch('/api/server-track', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify({ deviceId: null, name: t.name, points: t.points, stats: t.stats })
+            }).then(function() { count++; });
+          }
+        });
+        addLog('<span class="ok">✓ Import JSON: ' + count + ' track(s) queued</span>');
+        setTimeout(function() { loadServerTracks(); }, 1000);
+      } catch (err) {
+        addLog('<span class="warn">⚠ JSON parse error: ' + escHtml(err.message) + '</span>');
+      }
+    } else if (file.name.endsWith('.gpx')) {
+      try {
+        var parser = new DOMParser();
+        var xml = parser.parseFromString(content, 'text/xml');
+        var trkpts = xml.querySelectorAll('trkpt');
+        if (trkpts.length < 2) { addLog('<span class="warn">⚠ GPX has no enough points</span>'); return; }
+
+        var points = [];
+        trkpts.forEach(function(pt) {
+          var lat = parseFloat(pt.getAttribute('lat'));
+          var lng = parseFloat(pt.getAttribute('lon'));
+          var ele = pt.querySelector('ele');
+          var time = pt.querySelector('time');
+          var spd = pt.querySelector('speed');
+          points.push({
+            lat: lat, lng: lng,
+            alt: ele ? parseFloat(ele.textContent) : 0,
+            speed: spd ? parseFloat(spd.textContent) * 3.6 : 0,
+            heading: 0,
+            ts: time ? new Date(time.textContent).getTime() : Date.now()
+          });
+        });
+
+        for (var i = 1; i < points.length; i++) {
+          var dLng = points[i].lng - points[i - 1].lng;
+          var dLat = points[i].lat - points[i - 1].lat;
+          if (Math.abs(dLat) > 0.000001 || Math.abs(dLng) > 0.000001) {
+            points[i].heading = (Math.atan2(dLng, dLat) * 180 / Math.PI + 360) % 360;
+          }
+        }
+
+        var dist = calcTrackDist(points);
+        var duration = (points[points.length - 1].ts - points[0].ts) / 1000;
+        var speeds = points.map(function(p) { return p.speed || 0; }).filter(function(s) { return s > 0; });
+        var avgSpd = speeds.length ? speeds.reduce(function(a, b) { return a + b; }, 0) / speeds.length : 0;
+        var mSpd = Math.max.apply(null, points.map(function(p) { return p.speed || 0; }));
+
+        var trackNameEl = xml.querySelector('trk > name');
+        var gpxName = trackNameEl ? trackNameEl.textContent : 'Imported ' + file.name;
+
+        var track = {
+          name: gpxName,
+          date: new Date(points[0].ts).toISOString(),
+          points: points,
+          stats: { distance: dist, duration: duration, avgSpeed: avgSpd, maxSpeed: mSpd, pointCount: points.length }
+        };
+
+        fetch('/api/server-track', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ deviceId: null, name: track.name, points: track.points, stats: track.stats })
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          if (data.success) {
+            addLog('<span class="ok">✓ Import GPX: "' + escHtml(gpxName) + '" — ' + points.length + ' points</span>');
+            loadServerTracks();
+          }
+        })
+        .catch(function(err) {
+          addLog('<span class="warn">⚠ Import error: ' + escHtml(err.message) + '</span>');
+        });
+      } catch (err) {
+        addLog('<span class="warn">⚠ GPX parse error: ' + escHtml(err.message) + '</span>');
+      }
+    }
+  };
+  reader.readAsText(file);
+}
+
+// ── APPLY POSITION ───────────────────────────────────────────
+function applyPosition() {
+  var latlng = [me.lat, me.lng];
+
+  // Distance
+  if (trail.length > 0) {
+    var last = trail[trail.length - 1];
+    var d = haversine(last[0], last[1], me.lat, me.lng);
+    if (d > 2) totalDist += d;
+  }
+  trail.push(latlng);
+  if (trail.length > 5000) trail.shift();
+
+  // Record point
+  if (isRecording) {
+    recordedPoints.push({
+      lat: me.lat, lng: me.lng,
+      speed: me.speed, heading: me.heading,
+      alt: me.alt, accuracy: me.accuracy,
+      ts: Date.now()
+    });
+  }
+
+  // Stats
+  if (me.speed > maxSpeed) maxSpeed = me.speed;
+  speedSamples.push(me.speed);
+  if (speedSamples.length > 120) speedSamples.shift();
+  var avgSpd = speedSamples.reduce(function(a, b) { return a + b; }, 0) / speedSamples.length;
+
+  // Marker & circle
+  marker.setLatLng(latlng);
+  marker.setIcon(makeIcon(me.heading));
+  accCircle.setLatLng(latlng);
+  accCircle.setRadius(Math.max(me.accuracy, 8));
+  if (marker.isPopupOpen()) marker.setPopupContent(buildPopup());
+
+  // Trail
+  if (showTrail) trailLine.setLatLngs(trail);
+
+  // Follow
+  if (followMode && !isReplaying) map.panTo(latlng, { animate: true, duration: 0.8 });
+
+  // Sidebar
+  document.getElementById('dispLat').textContent = me.lat.toFixed(6);
+  document.getElementById('dispLng').textContent = me.lng.toFixed(6);
+  document.getElementById('dispSpeed').textContent = me.speed.toFixed(1) + ' km/h';
+  document.getElementById('dispHeading').textContent = me.heading.toFixed(0) + '°';
+  document.getElementById('dispAlt').textContent = me.alt.toFixed(0) + ' m';
+  document.getElementById('dispAcc').textContent = me.accuracy.toFixed(0);
+
+  var pct = Math.max(0, Math.min(100, 100 - (me.accuracy / 200) * 100));
+  var col = me.accuracy < 30 ? 'var(--accent3)' : me.accuracy < 100 ? 'var(--accent)' : 'var(--accent2)';
+  document.getElementById('accFill').style.width = pct + '%';
+  document.getElementById('accFill').style.background = col;
+
+  var distTxt = totalDist < 1000 ? Math.round(totalDist) + 'm' : (totalDist / 1000).toFixed(2) + 'km';
+  document.getElementById('statDist').textContent = distTxt;
+  document.getElementById('statMaxSpd').textContent = maxSpeed.toFixed(0);
+  document.getElementById('statPoints').textContent = isRecording ? recordedPoints.length : trail.length;
+  document.getElementById('statAvgSpd').textContent = avgSpd.toFixed(0);
+
+  // Recording stats overlay
+  if (isRecording) {
+    document.getElementById('recStatsPts').textContent = recordedPoints.length + ' pts';
+    var recDist = calcTrackDist(recordedPoints);
+    document.getElementById('recStatsDist').textContent = fmtDist(recDist);
+    var recDur = recStartTime ? Math.floor((Date.now() - recStartTime.getTime()) / 1000) : 0;
+    document.getElementById('recStatsDur').textContent = fmtDuration(recDur);
+  }
+
+  var now = new Date();
+  document.getElementById('hudUpdate').textContent = now.toTimeString().slice(0, 8);
+  document.getElementById('gpsBarText').textContent =
+    currentMode === 'gps'
+      ? 'GPS ±' + me.accuracy.toFixed(0) + 'm  ' + me.speed.toFixed(0) + 'km/h'
+      : currentMode === 'fmb'
+        ? 'FMB  ' + me.speed.toFixed(0) + 'km/h'
+        : 'SIM  ' + me.speed.toFixed(0) + 'km/h';
+  lastUpdate = now;
+}
+
+function buildPopup() {
+  return '<div class="popup-title">📍 YOUR POSITION</div>'
+    + '<div class="popup-row"><span class="popup-key">LAT</span><span class="popup-val">' + me.lat.toFixed(6) + '</span></div>'
+    + '<div class="popup-row"><span class="popup-key">LNG</span><span class="popup-val">' + me.lng.toFixed(6) + '</span></div>'
+    + '<div class="popup-row"><span class="popup-key">SPEED</span><span class="popup-val">' + me.speed.toFixed(1) + ' km/h</span></div>'
+    + '<div class="popup-row"><span class="popup-key">HEADING</span><span class="popup-val">' + me.heading.toFixed(0) + '°</span></div>'
+    + '<div class="popup-row"><span class="popup-key">ACCURACY</span><span class="popup-val">±' + me.accuracy.toFixed(0) + ' m</span></div>'
+    + '<div class="popup-row"><span class="popup-key">ALTITUDE</span><span class="popup-val">' + me.alt.toFixed(0) + ' m</span></div>'
+    + (isRecording ? '<div class="popup-row" style="margin-top:4px;color:#ff3c3c"><span class="popup-key">🔴</span><span class="popup-val">RECORDING (' + recordedPoints.length + ' pts)</span></div>' : '');
+}
+
+// ── GPS ──────────────────────────────────────────────────────
+function startGPS() {
+  document.getElementById('gpsOverlay').classList.add('hidden');
+  currentMode = 'gps';
+  setModeUI('gps');
+
+  if (!navigator.geolocation) {
+    addLog('<span class="warn">⚠ Browser does not support Geolocation API</span>');
+    addLog('Switching to simulation...');
+    startSimulation();
+    return;
+  }
+
+  addLog('Requesting GPS location permission...');
+
+  navigator.geolocation.getCurrentPosition(
+    function(pos) { onGPSSuccess(pos, true); },
+    function(err) { onGPSError(err); },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+  );
+
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  watchId = navigator.geolocation.watchPosition(
+    function(pos) { onGPSSuccess(pos, false); },
+    function(err) { onGPSError(err); },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 }
+  );
+}
+
+function onGPSSuccess(pos, isFirst) {
+  var c = pos.coords;
+  var prevLat = me.lat, prevLng = me.lng;
+
+  me.lat = c.latitude;
+  me.lng = c.longitude;
+  me.accuracy = c.accuracy;
+  me.alt = c.altitude !== null ? c.altitude : 0;
+
+  if (c.speed !== null && c.speed !== undefined && !isNaN(c.speed)) {
+    me.speed = c.speed * 3.6;
+  } else if (trail.length > 1 && lastUpdate) {
+    var dt = (Date.now() - lastUpdate.getTime()) / 1000;
+    var d = haversine(prevLat, prevLng, me.lat, me.lng);
+    me.speed = dt > 0 ? (d / dt) * 3.6 : 0;
+  }
+
+  if (c.heading !== null && c.heading !== undefined && !isNaN(c.heading)) {
+    me.heading = c.heading;
+  } else if (trail.length > 0) {
+    var last = trail[trail.length - 1];
+    var dLng = me.lng - last[1];
+    var dLat = me.lat - last[0];
+    if (Math.abs(dLat) > 0.000001 || Math.abs(dLng) > 0.000001) {
+      me.heading = (Math.atan2(dLng, dLat) * 180 / Math.PI + 360) % 360;
+    }
+  }
+
+  applyPosition();
+
+  if (isFirst) {
+    addLog('<span class="ok">✓ GPS connected!</span>');
+    addLog('Accuracy: <strong>±' + c.accuracy.toFixed(0) + ' meters</strong>');
+    addLog('Source: ' + (c.accuracy < 50 ? '<span class="ok">GPS/WiFi good</span>' : '<span class="warn">WiFi/IP positioning</span>'));
+    map.setView([me.lat, me.lng], 16, { animate: true });
+  }
+}
+
+function onGPSError(err) {
+  var msgs = {
+    1: 'Permission <strong>denied</strong>. Click the 🔒 icon in address bar → Allow Location, then refresh.',
+    2: 'Position unavailable. Try enabling WiFi for assisted GPS.',
+    3: 'Timeout. GPS connection slow, try again.'
+  };
+  addLog('<span class="warn">⚠ GPS Error ' + escHtml(String(err.code)) + ':</span> ' + (msgs[err.code] || escHtml(err.message)));
+  addLog('Automatically switching to <strong>simulation mode</strong>...');
+  startSimulation();
+}
+
+// ── SIMULATION ───────────────────────────────────────────────
+function startSimulation() {
+  document.getElementById('gpsOverlay').classList.add('hidden');
+  currentMode = 'sim';
+  setModeUI('sim');
+
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  if (simInterval) { clearInterval(simInterval); simInterval = null; }
+
+  me.lat = -1.0789; me.lng = 104.0169;
+  me.accuracy = 12; me.alt = 10;
+  simHeading = 45; simSpeed = 35;
+  map.setView([me.lat, me.lng], 15, { animate: true });
+  addLog('Mode <strong>simulation</strong> active — vehicle moving in Batam');
+
+  simInterval = setInterval(function() {
+    simHeading = (simHeading + (Math.random() - 0.5) * 20 + 360) % 360;
+    simSpeed = Math.max(15, Math.min(70, simSpeed + (Math.random() - 0.45) * 8));
+
+    var rad = simHeading * Math.PI / 180;
+    var step = (simSpeed / 3600) * 2 / 111000 * 180 / Math.PI;
+    me.lat += Math.cos(rad) * step;
+    me.lng += Math.sin(rad) * step;
+    me.speed = simSpeed;
+    me.heading = simHeading;
+    me.accuracy = 10 + Math.random() * 5;
+
+    if (me.lat < -1.13 || me.lat > -1.02) { simHeading = (360 - simHeading) % 360; }
+    if (me.lng < 103.97 || me.lng > 104.09) { simHeading = (180 - simHeading + 360) % 360; }
+
+    applyPosition();
+  }, 2000);
+}
+
+// ── FMB130 MODE ──────────────────────────────────────────────
+function startFMB130Mode() {
+  document.getElementById('gpsOverlay').classList.add('hidden');
+  currentMode = 'fmb';
+  setModeUI('fmb');
+
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  if (simInterval) { clearInterval(simInterval); simInterval = null; }
+  if (fmbPollInterval) { clearInterval(fmbPollInterval); fmbPollInterval = null; }
+
+  // Show history section
+  document.getElementById('historySection').style.display = '';
+
+  addLog('Mode <strong>FMB130</strong> — fetching data from server...');
+
+  // Load initial device data
+  loadAllDevices();
+
+  // Poll device positions
+  fmbPollInterval = setInterval(function() {
+    loadAllDevices();
+    // Update selected device position
+    if (selectedDeviceId && devices[selectedDeviceId]) {
+      var dev = devices[selectedDeviceId];
+      if (dev.last_lat && dev.last_lng) {
+        me.lat = dev.last_lat;
+        me.lng = dev.last_lng;
+        me.speed = dev.last_speed || 0;
+        me.heading = dev.last_heading || 0;
+        me.accuracy = 10;
+        applyPosition();
+      }
+    }
+  }, 3000);
+}
+
+// ── HELPERS ──────────────────────────────────────────────────
+function setModeUI(m) {
+  document.getElementById('modeGPS').classList.toggle('active', m === 'gps');
+  document.getElementById('modeSim').classList.toggle('active', m === 'sim');
+  document.getElementById('modeFMB').classList.toggle('active', m === 'fmb');
+}
+
+function resetTrail() {
+  trail = []; trailLine.setLatLngs([]);
+  totalDist = 0; maxSpeed = 0; speedSamples = [];
+  clearTrackView();
+  addLog('Trail & stats <strong>reset</strong>');
+}
+
+function escHtml(s) {
+  var d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+var logLines = [];
+function addLog(msg) {
+  var ts = new Date().toTimeString().slice(0, 8);
+  logLines.unshift({ ts: ts, msg: msg });
+  if (logLines.length > 50) logLines.pop();
+  document.getElementById('eventLog').innerHTML =
+    logLines.map(function(l) {
+      return '<div class="log-entry"><span class="log-ts">' + l.ts + '</span><span class="log-msg">' + l.msg + '</span></div>';
+    }).join('');
+}
+
+// ── SIDEBAR TAB SWITCHING ────────────────────────────────────
+function switchTab(tabName) {
+  document.querySelectorAll('.sidebar-tab').forEach(function(t) {
+    t.classList.toggle('active', t.dataset.tab === tabName);
+  });
+  document.querySelectorAll('.sidebar-panel').forEach(function(p) {
+    p.classList.remove('active');
+  });
+  var panelId = 'tab' + tabName.charAt(0).toUpperCase() + tabName.slice(1);
+  var panel = document.getElementById(panelId);
+  if (panel) panel.classList.add('active');
+}
+
+// ── BUTTON WIRING ────────────────────────────────────────────
+window.addEventListener('load', function() {
+  initMap();
+  checkAuth();
+
+  // Auth
+  document.getElementById('authSubmit').addEventListener('click', doLogin);
+  document.getElementById('authPass').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') doLogin();
+  });
+  document.getElementById('authUser').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') document.getElementById('authPass').focus();
+  });
+  document.getElementById('btnLogout').addEventListener('click', doLogout);
+
+  // GPS overlay
+  document.getElementById('btnStartGPS').addEventListener('click', startGPS);
+  document.getElementById('btnStartSim').addEventListener('click', startSimulation);
+
+  // Sidebar tabs
+  document.querySelectorAll('.sidebar-tab').forEach(function(tab) {
+    tab.addEventListener('click', function() { switchTab(this.dataset.tab); });
+  });
+
+  // Device selector
+  document.getElementById('deviceSelector').addEventListener('change', function() {
+    var id = parseInt(this.value);
+    if (id) selectDevice(id);
+  });
+
+  // Mode buttons
+  document.getElementById('modeGPS').addEventListener('click', function() {
+    if (simInterval) { clearInterval(simInterval); simInterval = null; }
+    if (fmbPollInterval) { clearInterval(fmbPollInterval); fmbPollInterval = null; }
+    document.getElementById('historySection').style.display = 'none';
+    resetTrail();
+    startGPS();
+  });
+  document.getElementById('modeSim').addEventListener('click', function() {
+    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+    if (fmbPollInterval) { clearInterval(fmbPollInterval); fmbPollInterval = null; }
+    document.getElementById('historySection').style.display = 'none';
+    resetTrail();
+    startSimulation();
+  });
+  document.getElementById('modeFMB').addEventListener('click', function() {
+    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+    if (simInterval) { clearInterval(simInterval); simInterval = null; }
+    resetTrail();
+    startFMB130Mode();
+  });
+
+  // Map controls
+  document.getElementById('btnFollow').addEventListener('click', function() {
+    followMode = !followMode;
+    this.classList.toggle('active', followMode);
+    addLog('Follow mode ' + (followMode ? '<span class="ok">on</span>' : 'off'));
+  });
+  document.getElementById('btnTrail').addEventListener('click', function() {
+    showTrail = !showTrail;
+    this.classList.toggle('active', showTrail);
+    trailLine.setLatLngs(showTrail ? trail : []);
+    addLog('Trail ' + (showTrail ? '<span class="ok">shown</span>' : 'hidden'));
+  });
+  document.getElementById('btnClear').addEventListener('click', resetTrail);
+
+  // Recording
+  document.getElementById('btnRecord').addEventListener('click', toggleRecording);
+  document.getElementById('btnSave').addEventListener('click', showSaveOverlay);
+  document.getElementById('btnSaveConfirm').addEventListener('click', saveTrackToServer);
+  document.getElementById('btnSaveCancel').addEventListener('click', function() {
+    document.getElementById('saveOverlay').classList.add('hidden');
+  });
+  document.getElementById('saveTrackName').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') saveTrackToServer();
+  });
+
+  // Import
+  document.getElementById('btnImportGPX').addEventListener('click', function() {
+    document.getElementById('fileGPX').click();
+  });
+  document.getElementById('fileGPX').addEventListener('change', function(e) {
+    if (e.target.files.length) { importFile(e.target.files[0]); e.target.value = ''; }
+  });
+
+  // Export all
+  document.getElementById('btnExportAll').addEventListener('click', exportAllTracks);
+
+  // Replay controls
+  document.getElementById('btnReplayPlay').addEventListener('click', toggleReplayPlay);
+  document.getElementById('btnReplayStop').addEventListener('click', stopReplay);
+  document.getElementById('btnReplaySpeed').addEventListener('click', cycleReplaySpeed);
+  document.getElementById('replaySlider').addEventListener('input', function(e) {
+    if (!replayTrack) return;
+    replayIndex = parseInt(e.target.value);
+    updateReplayPosition();
+  });
+
+  // History route
+  document.getElementById('btnLoadHistory').addEventListener('click', loadHistoryRoute);
+
+  // Geofence toggle
+  document.getElementById('geoToggle').addEventListener('change', toggleGeofences);
+
+  // Alert bell
+  document.getElementById('alertBell').addEventListener('click', toggleAlertsPanel);
+  document.getElementById('alertsPanelClose').addEventListener('click', function() {
+    alertsPanelOpen = false;
+    document.getElementById('alertsPanel').classList.remove('open');
+  });
+
+  // Reports
+  document.getElementById('btnGetReport').addEventListener('click', getDailyReport);
+  document.getElementById('btnGetRange').addEventListener('click', getRangeReport);
+  document.getElementById('btnExportCSV').addEventListener('click', exportCSV);
+
+  // Mobile toggle
+  document.getElementById('mobileToggle').addEventListener('click', function() {
+    document.getElementById('sidebar').classList.toggle('open');
+  });
+
+  // Clock
+  setInterval(function() {
+    document.getElementById('clock').textContent =
+      new Date().toLocaleTimeString('en-US', { hour12: false });
+  }, 1000);
+
+  // Set default report date
+  var today = new Date().toISOString().slice(0, 10);
+  var reportDateEl = document.getElementById('reportDate');
+  if (reportDateEl) reportDateEl.value = today;
+  var histDateEl = document.getElementById('historyDate');
+  if (histDateEl) histDateEl.value = today;
+
+  addLog('TrackDrive <span class="ok">ready</span> — GPS Rental Monitoring System');
+});
+</script>
+</body>
+</html>
